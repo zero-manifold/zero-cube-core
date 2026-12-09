@@ -1,11 +1,14 @@
 name: Release Branch Manager (Bcon)
 
 on:
+  schedule:
+    # Día 1 de cada mes a las 06:00 UTC: corta automáticamente la siguiente rama release/0.(X+1) desde main
+    - cron: "0 6 1 * *"
   workflow_dispatch:
     inputs:
       version:
-        description: "Versión del ciclo (ej. 0.1, 0.2, 0.3)"
-        required: true
+        description: "Versión manual opcional (ej. 0.2, 1.0). Vacío = siguiente 0.(X+1)"
+        required: false
 
 permissions:
   contents: write
@@ -18,13 +21,26 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Create release branch
+      - name: Create next release branch
         run: |
-          BRANCH="release/${{ github.event.inputs.version }}"
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ]; then
+            LAST_MINOR=$(git branch -r --list 'origin/release/0.*' \
+              | sed -E 's|.*origin/release/0\.([0-9]+)$|\1|' \
+              | sort -n | tail -n 1)
+            if [ -z "$LAST_MINOR" ]; then
+              NEXT_MINOR=1
+            else
+              NEXT_MINOR=$((LAST_MINOR + 1))
+            fi
+            VER="0.$NEXT_MINOR"
+          fi
+
+          BRANCH="release/$VER"
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
             echo "La rama $BRANCH ya existe."
           else
             git checkout -b "$BRANCH" origin/main
             git push origin "$BRANCH"
-            echo "Creada rama de ciclo: $BRANCH"
+            echo "Creada rama de estabilización: $BRANCH (main queda libre para el siguiente ciclo)"
           fi
