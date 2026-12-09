@@ -1,0 +1,13 @@
+[package]
+name = "zc-eval"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+zc-math.workspace = true
+zc-protocol.workspace = true
+zc-topo.workspace = true

@@ -1,0 +1,131 @@
+//! Neutral IPC protocol types shared between `zero-cube-core` and `zero-cube-cad`.
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+/// Current IPC wire protocol version.
+pub const PROTOCOL_VERSION: &str = "0.1";
+
+/// Request envelope sent from the CAD client to `zc-server`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Request {
+    /// Client-assigned correlation identifier.
+    pub id: u64,
+    /// Command to execute in the geometry core.
+    pub command: Command,
+}
+
+/// Commands supported by the geometry core over IPC.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Command {
+    /// Health and protocol handshake check.
+    Ping,
+    /// Creates an axis-aligned box centered at the origin and returns its tessellation.
+    CreateBox {
+        /// Extent along X (must be finite and > tolerance).
+        width: f64,
+        /// Extent along Y (must be finite and > tolerance).
+        height: f64,
+        /// Extent along Z (must be finite and > tolerance).
+        depth: f64,
+    },
+}
+
+/// Response envelope returned by `zc-server`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Response {
+    /// Correlation identifier matching the originating `Request`.
+    pub id: u64,
+    /// Execution outcome.
+    pub outcome: Outcome,
+}
+
+/// Outcome of a core command.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum Outcome {
+    /// Successful execution payload.
+    Ok {
+        /// Returned payload.
+        payload: CorePayload,
+    },
+    /// Domain or protocol error.
+    Err {
+        /// Structured error details.
+        error: CoreError,
+    },
+}
+
+/// Data returned on successful command execution.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CorePayload {
+    /// Handshake response.
+    Pong {
+        /// Wire protocol version supported by the server.
+        protocol_version: String,
+        /// Semantic version of `zero-cube-core`.
+        core_version: String,
+    },
+    /// Tessellated triangle + edge mesh ready for GPU upload.
+    Mesh(MeshData),
+}
+
+/// GPU-ready triangle mesh and B-Rep silhouette/crease edge segments.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MeshData {
+    /// Vertex positions in 3D space.
+    pub positions: Vec<[f32; 3]>,
+    /// Per-vertex normals matching `positions`.
+    pub normals: Vec<[f32; 3]>,
+    /// Triangle indices (counter-clockwise).
+    pub indices: Vec<u32>,
+    /// Line-list pairs `[start, end, ...]` for crisp B-Rep edge rendering.
+    pub edge_lines: Vec<[f32; 3]>,
+}
+
+/// Machine-readable error categories returned across IPC.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    /// Malformed request or unsupported command.
+    InvalidRequest,
+    /// Invalid geometric dimensions or topology input.
+    InvalidGeometry,
+    /// Internal kernel failure.
+    KernelError,
+}
+
+/// Structured error returned by `zc-server`.
+#[derive(Debug, Clone, Error, Serialize, Deserialize, PartialEq, Eq)]
+#[error("{message}")]
+pub struct CoreError {
+    /// Error category.
+    pub code: ErrorCode,
+    /// Human-readable diagnostic message.
+    pub message: String,
+}
+
+impl Response {
+    /// Constructs a success response.
+    pub fn ok(id: u64, payload: CorePayload) -> Self {
+        Self {
+            id,
+            outcome: Outcome::Ok { payload },
+        }
+    }
+
+    /// Constructs an error response.
+    pub fn err(id: u64, code: ErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            id,
+            outcome: Outcome::Err {
+                error: CoreError {
+                    code,
+                    message: message.into(),
+                },
+            },
+        }
+    }
+}

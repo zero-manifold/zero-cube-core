@@ -1,0 +1,13 @@
+[package]
+name = "zc-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+zc-eval.workspace = true
+zc-protocol.workspace = true
