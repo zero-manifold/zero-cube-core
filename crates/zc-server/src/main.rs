@@ -2,7 +2,7 @@
 
 use std::io::{self, BufRead, Write};
 use zc_eval::evaluate_box;
-use zc_protocol::{Command, CorePayload, ErrorCode, PROTOCOL_VERSION, Request, Response};
+use zc_protocol::{Command, CorePayload, ErrorCode, Request, Response, PROTOCOL_VERSION};
 
 fn main() -> io::Result<()> {
     if std::env::args().any(|arg| arg == "--version") {

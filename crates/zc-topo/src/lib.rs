@@ -1,7 +1,7 @@
 //! Typed-arena B-Rep topology and semantic Topological Naming (TNP) for `zero-cube-core`.
 
 use thiserror::Error;
-use zc_math::{BBox3, DEFAULT_TOLERANCE, Point3};
+use zc_math::{BBox3, Point3, DEFAULT_TOLERANCE};
 
 /// Typed handle to a vertex in a [`Brep`] arena.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

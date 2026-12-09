@@ -8,7 +8,9 @@ use zc_topo::{Brep, Kernel, SolidId, TopoError};
 pub fn evaluate_box(width: f64, height: f64, depth: f64) -> Result<MeshData, CoreError> {
     let mut brep = Brep::new();
     let kernel = Kernel::default();
-    let solid_id = brep.make_box(&kernel, 1, width, height, depth).map_err(topo_to_core_err)?;
+    let solid_id = brep
+        .make_box(&kernel, 1, width, height, depth)
+        .map_err(topo_to_core_err)?;
     tessellate_solid(&brep, solid_id)
 }
 
@@ -101,16 +103,13 @@ mod tests {
 
     #[test]
     fn tessellated_box_counts_match() {
-        let mesh = match evaluate_box(10.0, 10.0, 10.0) {
-            Ok(m) => m,
-            Err(e) => {
-                assert!(false, "unexpected error: {e}");
-                return;
-            }
-        };
-        assert_eq!(mesh.positions.len(), 24);
-        assert_eq!(mesh.normals.len(), 24);
-        assert_eq!(mesh.indices.len(), 36);
-        assert_eq!(mesh.edge_lines.len(), 24);
+        let res = evaluate_box(10.0, 10.0, 10.0);
+        assert!(res.is_ok(), "unexpected error: {res:?}");
+        if let Ok(mesh) = res {
+            assert_eq!(mesh.positions.len(), 24);
+            assert_eq!(mesh.normals.len(), 24);
+            assert_eq!(mesh.indices.len(), 36);
+            assert_eq!(mesh.edge_lines.len(), 24);
+        }
     }
 }
