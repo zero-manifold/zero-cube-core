@@ -6,6 +6,8 @@
 # Local Antigravity / Agent rules (kept private/local)
 .agent/
 .agents/
+.temp/
+overview/
 
 # Editors & OS
 .vscode/
