@@ -50,11 +50,14 @@ jobs:
           generate_release_notes: true
 
       - name: Notify zero-cube-cad to sync core version
-        if: steps.check_cargo.outputs.exists == 'true' && startsWith(github.ref, 'refs/tags/v') && env.HAS_SYNC_TOKEN == 'true'
+        if: steps.check_cargo.outputs.exists == 'true' && startsWith(github.ref, 'refs/tags/v')
         env:
-          HAS_SYNC_TOKEN: ${{ secrets.SYNC_REPO_TOKEN != '' }}
           SYNC_TOKEN: ${{ secrets.SYNC_REPO_TOKEN }}
         run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "SYNC_REPO_TOKEN not set, skipping dispatch."
+            exit 0
+          fi
           VERSION="${GITHUB_REF_NAME}"
           SHA256=$(cut -d ' ' -f1 zero-cube-core-linux-x86_64.tar.gz.sha256)
           curl -fsSL -X POST \
