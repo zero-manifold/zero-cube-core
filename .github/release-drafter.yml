@@ -19,9 +19,10 @@ change-template: "- $TITLE @$AUTHOR (#$NUMBER)"
 version-resolver:
   major:
     labels:
-      - "breaking"
+      - "release-major"
   minor:
     labels:
+      - "breaking"
       - "feat"
       - "math"
   patch:
