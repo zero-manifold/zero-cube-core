@@ -1,0 +1,64 @@
+name: Release (Monthly Core Binary)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Build zc-server (Linux x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check if Cargo workspace exists
+        id: check_cargo
+        run: echo "exists=$(test -f Cargo.toml && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        if: steps.check_cargo.outputs.exists == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        if: steps.check_cargo.outputs.exists == 'true'
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        if: steps.check_cargo.outputs.exists == 'true'
+        run: cargo build --release -p zc-server
+
+      - name: Package artifact
+        if: steps.check_cargo.outputs.exists == 'true'
+        run: |
+          mkdir -p dist
+          cp target/release/zc-server dist/
+          tar -czf zero-cube-core-linux-x86_64.tar.gz -C dist zc-server
+          sha256sum zero-cube-core-linux-x86_64.tar.gz > zero-cube-core-linux-x86_64.tar.gz.sha256
+
+      - name: Publish GitHub Release
+        if: steps.check_cargo.outputs.exists == 'true' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            zero-cube-core-linux-x86_64.tar.gz
+            zero-cube-core-linux-x86_64.tar.gz.sha256
+          generate_release_notes: true
+
+      - name: Notify zero-cube-cad to sync core version
+        if: steps.check_cargo.outputs.exists == 'true' && startsWith(github.ref, 'refs/tags/v') && env.HAS_SYNC_TOKEN == 'true'
+        env:
+          HAS_SYNC_TOKEN: ${{ secrets.SYNC_REPO_TOKEN != '' }}
+          SYNC_TOKEN: ${{ secrets.SYNC_REPO_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          SHA256=$(cut -d ' ' -f1 zero-cube-core-linux-x86_64.tar.gz.sha256)
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $SYNC_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository_owner }}/zero-cube-cad/dispatches" \
+            -d "{\"event_type\":\"core-released\",\"client_payload\":{\"version\":\"$VERSION\",\"sha256\":\"$SHA256\"}}"

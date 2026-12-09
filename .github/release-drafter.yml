@@ -1,0 +1,36 @@
+name-template: "v$RESOLVED_VERSION"
+tag-template: "v$RESOLVED_VERSION"
+categories:
+  - title: "Geometría y Algoritmos"
+    labels:
+      - "feat"
+      - "math"
+      - "brep"
+  - title: "Correcciones"
+    labels:
+      - "fix"
+      - "bug"
+  - title: "Mantenimiento y Protocolo"
+    labels:
+      - "chore"
+      - "protocol"
+      - "dependencies"
+change-template: "- $TITLE @$AUTHOR (#$NUMBER)"
+version-resolver:
+  major:
+    labels:
+      - "breaking"
+  minor:
+    labels:
+      - "feat"
+      - "math"
+  patch:
+    labels:
+      - "fix"
+      - "bug"
+      - "chore"
+  default: patch
+template: |
+  ## Cambios en esta versión de `zero-cube-core`
+
+  $CHANGES

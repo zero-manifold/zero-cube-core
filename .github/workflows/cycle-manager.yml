@@ -1,0 +1,37 @@
+name: Monthly Cycle Manager (Bcon)
+
+on:
+  schedule:
+    # Día 1 de cada mes a las 06:00 UTC: crea la rama cycle/YYYY-MM desde main
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      cycle_name:
+        description: "Nombre del ciclo (ej. 2026-12). Vacío = mes actual"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  open-monthly-cycle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create monthly cycle branch
+        run: |
+          CYCLE="${{ github.event.inputs.cycle_name }}"
+          if [ -z "$CYCLE" ]; then
+            CYCLE=$(date -u +"%Y-%m")
+          fi
+          BRANCH="cycle/$CYCLE"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            echo "La rama $BRANCH ya existe."
+          else
+            git checkout -b "$BRANCH" origin/main
+            git push origin "$BRANCH"
+            echo "Creada rama mensual: $BRANCH"
+          fi
