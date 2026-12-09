@@ -30,6 +30,31 @@ version-resolver:
       - "bug"
       - "chore"
   default: patch
+autolabeler:
+  - label: "breaking"
+    title:
+      - "/^(feat|fix|refactor)!:/i"
+      - "/^breaking:/i"
+  - label: "feat"
+    title:
+      - "/^feat(\\(.*\\))?:/i"
+    branch:
+      - "/^feat\\//"
+    files:
+      - "crates/**"
+  - label: "fix"
+    title:
+      - "/^fix(\\(.*\\))?:/i"
+    branch:
+      - "/^fix\\//"
+  - label: "chore"
+    title:
+      - "/^(chore|docs|ci|style)(\\(.*\\))?:/i"
+    branch:
+      - "/^(chore|docs|ci)\\//"
+    files:
+      - ".github/**"
+      - "*.md"
 template: |
   ## Cambios en esta versión de `zero-cube-core`
 
