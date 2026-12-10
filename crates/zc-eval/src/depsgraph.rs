@@ -20,6 +20,35 @@ pub enum FeatureOp {
         /// Depth along Z.
         depth: f64,
     },
+    /// Cylinder primitive along Z centered at the origin.
+    Cylinder {
+        /// Cylinder radius.
+        radius: f64,
+        /// Cylinder height.
+        height: f64,
+        /// Angular segments.
+        segments: u32,
+    },
+    /// Cone or frustum primitive along Z centered at the origin.
+    Cone {
+        /// Bottom radius.
+        bottom_radius: f64,
+        /// Top radius.
+        top_radius: f64,
+        /// Height along Z.
+        height: f64,
+        /// Angular segments.
+        segments: u32,
+    },
+    /// Sphere primitive centered at the origin.
+    Sphere {
+        /// Sphere radius.
+        radius: f64,
+        /// Latitude rings.
+        rings: u32,
+        /// Longitude sectors.
+        sectors: u32,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -151,6 +180,62 @@ impl Depsgraph {
                 let mut brep = Brep::new();
                 let solid_id = brep
                     .make_box(kernel, u64::from(id.0) + 1, width, height, depth)
+                    .map_err(topo_to_core_err)?;
+                let mesh = tessellate_solid(&brep, solid_id)?;
+                CachedResult {
+                    brep,
+                    solid_id,
+                    mesh,
+                }
+            }
+            FeatureOp::Cylinder {
+                radius,
+                height,
+                segments,
+            } => {
+                let mut brep = Brep::new();
+                let solid_id = brep
+                    .make_cylinder(kernel, u64::from(id.0) + 1, radius, height, segments)
+                    .map_err(topo_to_core_err)?;
+                let mesh = tessellate_solid(&brep, solid_id)?;
+                CachedResult {
+                    brep,
+                    solid_id,
+                    mesh,
+                }
+            }
+            FeatureOp::Cone {
+                bottom_radius,
+                top_radius,
+                height,
+                segments,
+            } => {
+                let mut brep = Brep::new();
+                let solid_id = brep
+                    .make_cone(
+                        kernel,
+                        u64::from(id.0) + 1,
+                        bottom_radius,
+                        top_radius,
+                        height,
+                        segments,
+                    )
+                    .map_err(topo_to_core_err)?;
+                let mesh = tessellate_solid(&brep, solid_id)?;
+                CachedResult {
+                    brep,
+                    solid_id,
+                    mesh,
+                }
+            }
+            FeatureOp::Sphere {
+                radius,
+                rings,
+                sectors,
+            } => {
+                let mut brep = Brep::new();
+                let solid_id = brep
+                    .make_sphere(kernel, u64::from(id.0) + 1, radius, rings, sectors)
                     .map_err(topo_to_core_err)?;
                 let mesh = tessellate_solid(&brep, solid_id)?;
                 CachedResult {

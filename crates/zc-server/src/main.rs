@@ -1,7 +1,7 @@
 //! Sidecar IPC server for `zero-cube-core` communicating over newline-delimited JSON.
 
 use std::io::{self, BufRead, Write};
-use zc_eval::evaluate_box;
+use zc_eval::{evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere};
 use zc_protocol::{Command, CorePayload, ErrorCode, Request, Response, PROTOCOL_VERSION};
 
 fn main() -> io::Result<()> {
@@ -73,6 +73,31 @@ fn dispatch(req: Request) -> Response {
             Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
             Err(err) => Response::err(req.id, err.code, err.message),
         },
+        Command::CreateCylinder {
+            radius,
+            height,
+            segments,
+        } => match evaluate_cylinder(radius, height, segments) {
+            Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+            Err(err) => Response::err(req.id, err.code, err.message),
+        },
+        Command::CreateSphere {
+            radius,
+            rings,
+            sectors,
+        } => match evaluate_sphere(radius, rings, sectors) {
+            Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+            Err(err) => Response::err(req.id, err.code, err.message),
+        },
+        Command::CreateCone {
+            bottom_radius,
+            top_radius,
+            height,
+            segments,
+        } => match evaluate_cone(bottom_radius, top_radius, height, segments) {
+            Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+            Err(err) => Response::err(req.id, err.code, err.message),
+        },
     }
 }
 
@@ -98,6 +123,39 @@ mod tests {
         assert_eq!(box_resp.id, 2);
         assert!(matches!(
             box_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let cyl_resp = handle_line(
+            r#"{"id":3,"command":{"type":"create_cylinder","radius":5.0,"height":10.0,"segments":24}}"#,
+        );
+        assert_eq!(cyl_resp.id, 3);
+        assert!(matches!(
+            cyl_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let sphere_resp = handle_line(
+            r#"{"id":4,"command":{"type":"create_sphere","radius":5.0,"rings":12,"sectors":24}}"#,
+        );
+        assert_eq!(sphere_resp.id, 4);
+        assert!(matches!(
+            sphere_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let cone_resp = handle_line(
+            r#"{"id":5,"command":{"type":"create_cone","bottom_radius":5.0,"top_radius":2.0,"height":10.0,"segments":24}}"#,
+        );
+        assert_eq!(cone_resp.id, 5);
+        assert!(matches!(
+            cone_resp.outcome,
             Outcome::Ok {
                 payload: CorePayload::Mesh(_)
             }
