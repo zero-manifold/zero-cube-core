@@ -1,5 +1,9 @@
 //! Evaluation graph and B-Rep tessellation for `zero-cube-core`.
 
+pub mod depsgraph;
+
+pub use depsgraph::{Depsgraph, FeatureOp, NodeId};
+
 use zc_math::Point3;
 use zc_protocol::{CoreError, ErrorCode, MeshData};
 use zc_topo::{Brep, Kernel, SolidId, TopoError};
@@ -16,41 +20,70 @@ pub fn evaluate_box(width: f64, height: f64, depth: f64) -> Result<MeshData, Cor
 
 /// Tessellates a planar-face solid into crisp per-face triangles and B-Rep edges.
 pub fn tessellate_solid(brep: &Brep, solid_id: SolidId) -> Result<MeshData, CoreError> {
-    let solid = brep.solids.get(solid_id.0).ok_or_else(|| CoreError {
-        code: ErrorCode::KernelError,
-        message: format!("solid {:?} not found in arena", solid_id),
-    })?;
-
-    let mut positions = Vec::with_capacity(solid.faces.len() * 4);
-    let mut normals = Vec::with_capacity(solid.faces.len() * 4);
-    let mut indices = Vec::with_capacity(solid.faces.len() * 6);
-
-    for face_id in &solid.faces {
-        let face = brep.faces.get(face_id.0).ok_or_else(|| CoreError {
+    let solid = brep
+        .solids
+        .get(solid_id.as_usize())
+        .ok_or_else(|| CoreError {
             code: ErrorCode::KernelError,
-            message: format!("face {:?} not found in arena", face_id),
+            message: format!("solid {:?} not found in arena", solid_id),
         })?;
 
-        let pts: [Point3; 4] = [
-            get_point(brep, face.corners[0].0)?,
-            get_point(brep, face.corners[1].0)?,
-            get_point(brep, face.corners[2].0)?,
-            get_point(brep, face.corners[3].0)?,
-        ];
-        let normal = compute_face_normal(pts[0], pts[1], pts[2]);
+    let mut positions = Vec::new();
+    let mut normals = Vec::new();
+    let mut indices = Vec::new();
 
-        let base = positions.len() as u32;
-        for pt in pts {
-            positions.push([pt.x as f32, pt.y as f32, pt.z as f32]);
-            normals.push(normal);
+    for shell_id in &solid.shells {
+        let shell = brep
+            .shells
+            .get(shell_id.as_usize())
+            .ok_or_else(|| CoreError {
+                code: ErrorCode::KernelError,
+                message: format!("shell {:?} not found in arena", shell_id),
+            })?;
+
+        for face_id in &shell.faces {
+            let face = brep
+                .faces
+                .get(face_id.as_usize())
+                .ok_or_else(|| CoreError {
+                    code: ErrorCode::KernelError,
+                    message: format!("face {:?} not found in arena", face_id),
+                })?;
+
+            let outer_loop =
+                brep.loops
+                    .get(face.outer_loop.as_usize())
+                    .ok_or_else(|| CoreError {
+                        code: ErrorCode::KernelError,
+                        message: format!("loop {:?} not found in arena", face.outer_loop),
+                    })?;
+
+            if outer_loop.vertices.len() < 3 {
+                continue;
+            }
+
+            let pts: Vec<Point3> = outer_loop
+                .vertices
+                .iter()
+                .map(|vid| get_point(brep, vid.index() as usize))
+                .collect::<Result<Vec<_>, _>>()?;
+
+            let normal = compute_face_normal(pts[0], pts[1], pts[2]);
+            let base = positions.len() as u32;
+            for pt in &pts {
+                positions.push([pt.x as f32, pt.y as f32, pt.z as f32]);
+                normals.push(normal);
+            }
+            for i in 1..(pts.len() as u32 - 1) {
+                indices.extend_from_slice(&[base, base + i, base + i + 1]);
+            }
         }
-        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
 
     let mut edge_lines = Vec::with_capacity(brep.edges.len() * 2);
     for edge in &brep.edges {
-        let p0 = get_point(brep, edge.start.0)?;
-        let p1 = get_point(brep, edge.end.0)?;
+        let p0 = get_point(brep, edge.start.as_usize())?;
+        let p1 = get_point(brep, edge.end.as_usize())?;
         edge_lines.push([p0.x as f32, p0.y as f32, p0.z as f32]);
         edge_lines.push([p1.x as f32, p1.y as f32, p1.z as f32]);
     }

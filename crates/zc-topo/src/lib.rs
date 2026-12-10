@@ -1,47 +1,15 @@
-//! Typed-arena B-Rep topology and semantic Topological Naming (TNP) for `zero-cube-core`.
+//! Typed-arena B-Rep topology (`F08`) and semantic TNP + `Kernel` context (`F09`).
+
+pub mod ids;
+pub mod kernel;
+pub mod tnp;
+
+pub use ids::{ArenaId, EdgeId, FaceId, LoopId, ShellId, SolidId, VertexId};
+pub use kernel::{CancelToken, Kernel, Tolerances};
+pub use tnp::{FeatureId, TopoRole, TopoTag};
 
 use thiserror::Error;
-use zc_math::{BBox3, Point3, DEFAULT_TOLERANCE};
-
-/// Typed handle to a vertex in a [`Brep`] arena.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct VertexId(pub usize);
-
-/// Typed handle to an edge in a [`Brep`] arena.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct EdgeId(pub usize);
-
-/// Typed handle to a face in a [`Brep`] arena.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct FaceId(pub usize);
-
-/// Typed handle to a solid in a [`Brep`] arena.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct SolidId(pub usize);
-
-/// Semantic topological tag (TNP v1) linking an entity to the feature that created it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TopoTag {
-    /// Feature/operation identifier in the parametric history.
-    pub feature_id: u64,
-    /// Deterministic local sub-element index within that feature.
-    pub local_index: u32,
-}
-
-/// Stateless-global kernel context passed explicitly to topological operations.
-#[derive(Debug, Clone, Copy)]
-pub struct Kernel {
-    /// Linear geometric tolerance.
-    pub tolerance: f64,
-}
-
-impl Default for Kernel {
-    fn default() -> Self {
-        Self {
-            tolerance: DEFAULT_TOLERANCE,
-        }
-    }
-}
+use zc_math::{BBox3, Point3};
 
 /// Errors produced during B-Rep construction or validation.
 #[derive(Debug, Clone, Error, PartialEq)]
@@ -54,6 +22,9 @@ pub enum TopoError {
         /// Provided value.
         value: f64,
     },
+    /// Operation was cancelled or exceeded its fuel budget.
+    #[error("operation cancelled or out of fuel")]
+    Cancelled,
 }
 
 /// Topological vertex record.
@@ -76,21 +47,48 @@ pub struct Edge {
     pub tag: TopoTag,
 }
 
-/// Topological planar face bounded by 4 corner vertices (v1 box primitive).
+/// Directed edge reference inside a boundary [`Loop`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CoEdge {
+    /// Underlying topological edge.
+    pub edge: EdgeId,
+    /// `true` if traversed from `start -> end`, `false` if reversed.
+    pub forward: bool,
+}
+
+/// Closed boundary loop of directed edges enclosing a [`Face`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loop {
+    /// Ordered co-edges around the loop.
+    pub coedges: Vec<CoEdge>,
+    /// Ordered corner vertex ids (fast path for planar polygon tessellation).
+    pub vertices: Vec<VertexId>,
+}
+
+/// Topological face bounded by an outer [`Loop`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Face {
-    /// Ordered counter-clockwise corner vertices.
-    pub corners: [VertexId; 4],
+    /// Outer boundary loop.
+    pub outer_loop: LoopId,
     /// Semantic TNP tag.
     pub tag: TopoTag,
 }
 
-/// Solid record referencing its boundary faces.
+/// Connected shell of faces enclosing a region.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shell {
+    /// Faces forming this shell.
+    pub faces: Vec<FaceId>,
+    /// `true` if the shell is watertight/closed.
+    pub closed: bool,
+}
+
+/// Solid record referencing its boundary shells.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Solid {
-    /// Faces enclosing the solid.
-    pub faces: Vec<FaceId>,
-    /// Bounding box.
+    /// Outer (and optional inner void) boundary shells.
+    pub shells: Vec<ShellId>,
+    /// Axis-aligned bounding box.
     pub bbox: BBox3,
 }
 
@@ -101,8 +99,12 @@ pub struct Brep {
     pub vertices: Vec<Vertex>,
     /// Edges arena.
     pub edges: Vec<Edge>,
+    /// Loops arena.
+    pub loops: Vec<Loop>,
     /// Faces arena.
     pub faces: Vec<Face>,
+    /// Shells arena.
+    pub shells: Vec<Shell>,
     /// Solids arena.
     pub solids: Vec<Solid>,
 }
@@ -111,6 +113,11 @@ impl Brep {
     /// Creates an empty B-Rep arena.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Euler-Poincare characteristic `V - E + F` for single-shell genus-0 check (`== 2`).
+    pub fn euler_characteristic(&self) -> isize {
+        self.vertices.len() as isize - self.edges.len() as isize + self.faces.len() as isize
     }
 
     /// Builds an axis-aligned box centered at the origin.
@@ -122,9 +129,13 @@ impl Brep {
         height: f64,
         depth: f64,
     ) -> Result<SolidId, TopoError> {
-        validate_dim("width", width, kernel.tolerance)?;
-        validate_dim("height", height, kernel.tolerance)?;
-        validate_dim("depth", depth, kernel.tolerance)?;
+        if !kernel.cancel.consume_fuel() {
+            return Err(TopoError::Cancelled);
+        }
+        let tol = kernel.tolerances.min_dim_tol;
+        validate_dim("width", width, tol)?;
+        validate_dim("height", height, tol)?;
+        validate_dim("depth", depth, tol)?;
 
         let hx = width * 0.5;
         let hy = height * 0.5;
@@ -141,19 +152,16 @@ impl Brep {
             Point3::new(-hx, hy, hz),   // 7: -++
         ];
 
-        let base_v = self.vertices.len();
+        let base_v = self.vertices.len() as u32;
         for (i, point) in corners.into_iter().enumerate() {
             self.vertices.push(Vertex {
                 point,
-                tag: TopoTag {
-                    feature_id,
-                    local_index: i as u32,
-                },
+                tag: TopoTag::new(feature_id, TopoRole::Vertex(i as u32)),
             });
         }
-        let v = |idx: usize| VertexId(base_v + idx);
+        let v = |idx: u32| VertexId::from_index(base_v + idx);
 
-        let edge_pairs = [
+        let edge_pairs: [(u32, u32); 12] = [
             (0, 1),
             (1, 2),
             (2, 3),
@@ -167,42 +175,77 @@ impl Brep {
             (2, 6),
             (3, 7),
         ];
+        let base_e = self.edges.len() as u32;
         for (i, (a, b)) in edge_pairs.into_iter().enumerate() {
             self.edges.push(Edge {
                 start: v(a),
                 end: v(b),
-                tag: TopoTag {
-                    feature_id,
-                    local_index: 100 + i as u32,
-                },
+                tag: TopoTag::new(feature_id, TopoRole::Edge(i as u32)),
             });
         }
+        let e = |idx: u32, forward: bool| CoEdge {
+            edge: EdgeId::from_index(base_e + idx),
+            forward,
+        };
 
-        // 6 faces in counter-clockwise outward winding.
-        let face_quads = [
-            [4, 5, 6, 7], // +Z (top)
-            [1, 0, 3, 2], // -Z (bottom)
-            [1, 2, 6, 5], // +X (right)
-            [3, 0, 4, 7], // -X (left)
-            [2, 3, 7, 6], // +Y (back)
-            [0, 1, 5, 4], // -Y (front)
+        // 6 faces in counter-clockwise outward winding with semantic TNP roles.
+        let face_specs: [([u32; 4], [CoEdge; 4], TopoRole); 6] = [
+            (
+                [4, 5, 6, 7],
+                [e(4, true), e(5, true), e(6, true), e(7, true)],
+                TopoRole::Top,
+            ),
+            (
+                [1, 0, 3, 2],
+                [e(0, false), e(3, false), e(2, false), e(1, false)],
+                TopoRole::Bottom,
+            ),
+            (
+                [1, 2, 6, 5],
+                [e(1, true), e(10, true), e(5, false), e(9, false)],
+                TopoRole::Side(0),
+            ),
+            (
+                [3, 0, 4, 7],
+                [e(3, true), e(8, true), e(7, false), e(11, false)],
+                TopoRole::Side(1),
+            ),
+            (
+                [2, 3, 7, 6],
+                [e(2, true), e(11, true), e(6, false), e(10, false)],
+                TopoRole::Side(2),
+            ),
+            (
+                [0, 1, 5, 4],
+                [e(0, true), e(9, true), e(4, false), e(8, false)],
+                TopoRole::Side(3),
+            ),
         ];
+
         let mut face_ids = Vec::with_capacity(6);
-        for (i, [a, b, c, d]) in face_quads.into_iter().enumerate() {
-            let fid = FaceId(self.faces.len());
-            self.faces.push(Face {
-                corners: [v(a), v(b), v(c), v(d)],
-                tag: TopoTag {
-                    feature_id,
-                    local_index: 200 + i as u32,
-                },
+        for (quad, coedges, role) in face_specs {
+            let loop_id = LoopId::from_index(self.loops.len() as u32);
+            self.loops.push(Loop {
+                coedges: coedges.to_vec(),
+                vertices: quad.into_iter().map(v).collect(),
             });
-            face_ids.push(fid);
+            let face_id = FaceId::from_index(self.faces.len() as u32);
+            self.faces.push(Face {
+                outer_loop: loop_id,
+                tag: TopoTag::new(feature_id, role),
+            });
+            face_ids.push(face_id);
         }
 
-        let solid_id = SolidId(self.solids.len());
-        self.solids.push(Solid {
+        let shell_id = ShellId::from_index(self.shells.len() as u32);
+        self.shells.push(Shell {
             faces: face_ids,
+            closed: true,
+        });
+
+        let solid_id = SolidId::from_index(self.solids.len() as u32);
+        self.solids.push(Solid {
+            shells: vec![shell_id],
             bbox: BBox3::new(Point3::new(-hx, -hy, -hz), Point3::new(hx, hy, hz)),
         });
         Ok(solid_id)
@@ -221,15 +264,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn box_has_euler_counts() {
+    fn box_satisfies_euler_and_tnp_tags() {
         let mut brep = Brep::new();
         let kernel = Kernel::default();
-        let res = brep.make_box(&kernel, 1, 10.0, 20.0, 30.0);
+        let res = brep.make_box(&kernel, 42, 10.0, 20.0, 30.0);
         assert!(res.is_ok());
-        // Euler characteristic for a box: V - E + F = 8 - 12 + 6 = 2.
-        assert_eq!(brep.vertices.len(), 8);
-        assert_eq!(brep.edges.len(), 12);
-        assert_eq!(brep.faces.len(), 6);
+        assert_eq!(brep.euler_characteristic(), 2);
+        assert_eq!(brep.shells.len(), 1);
+        assert_eq!(brep.loops.len(), 6);
+        assert_eq!(brep.faces[0].tag.to_string(), "F42:top");
+        assert_eq!(brep.faces[1].tag.to_string(), "F42:bottom");
+    }
+
+    #[test]
+    fn cancel_token_stops_operation() {
+        let mut brep = Brep::new();
+        let kernel = Kernel::default();
+        kernel.cancel.cancel();
+        let res = brep.make_box(&kernel, 1, 10.0, 10.0, 10.0);
+        assert_eq!(res, Err(TopoError::Cancelled));
     }
 
     #[test]
