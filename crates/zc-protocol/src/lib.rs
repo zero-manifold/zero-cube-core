@@ -30,6 +30,35 @@ pub enum Command {
         /// Extent along Z (must be finite and > tolerance).
         depth: f64,
     },
+    /// Creates a cylinder along Z centered at the origin and returns its tessellation.
+    CreateCylinder {
+        /// Cylinder radius (must be finite and > tolerance).
+        radius: f64,
+        /// Cylinder height along Z (must be finite and > tolerance).
+        height: f64,
+        /// Angular tessellation segments.
+        segments: u32,
+    },
+    /// Creates a sphere centered at the origin and returns its tessellation.
+    CreateSphere {
+        /// Sphere radius (must be finite and > tolerance).
+        radius: f64,
+        /// Latitude rings.
+        rings: u32,
+        /// Longitude sectors.
+        sectors: u32,
+    },
+    /// Creates a cone or frustum along Z centered at the origin and returns its tessellation.
+    CreateCone {
+        /// Radius at `z = -height / 2` (`>= 0`).
+        bottom_radius: f64,
+        /// Radius at `z = +height / 2` (`>= 0`).
+        top_radius: f64,
+        /// Cone height along Z (must be finite and > tolerance).
+        height: f64,
+        /// Angular tessellation segments.
+        segments: u32,
+    },
 }
 
 /// Response envelope returned by `zc-server`.

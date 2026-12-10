@@ -12,9 +12,9 @@ Núcleo geométrico paramétrico 3D y servidor IPC *headless* escrito en **Rust 
 ## Lo que funciona hoy
 
 - **`zc-math`:** tipos matemáticos y geométricos base en `f64` sin dependencias de UI.
-- **`zc-topo`:** arena topológica B-Rep basada en índices `u32` (`ids.rs`), primitivas de núcleo con `CancelToken` (`kernel.rs`) y base de *Topological Naming* (`tnp.rs`).
-- **`zc-eval`:** grafo de dependencias paramétrico (`depsgraph.rs`) para evaluación y reconstrucción ordenada de operaciones.
-- **`zc-protocol`:** contrato serializable (`serde` / `serde_json`) compartido con `zero-cube-cad` para peticiones, respuestas y mallas teseladas.
+- **`zc-topo`:** arena topológica B-Rep basada en índices `u32` (`ids.rs`), primitivas exactas (`make_box`, `make_cylinder`, `make_cone`, `make_sphere`), superficies analíticas (`FaceSurface`), `CancelToken` (`kernel.rs`) y base de *Topological Naming* (`tnp.rs`).
+- **`zc-eval`:** grafo de dependencias paramétrico (`depsgraph.rs`) y teselador *watertight* con normales analíticas y aristas de contorno para caras planas, cilíndricas, cónicas y esféricas.
+- **`zc-protocol`:** contrato serializable (`serde` / `serde_json`) compartido con `zero-cube-cad` para peticiones (`Ping`, `CreateBox`, `CreateCylinder`, `CreateSphere`, `CreateCone`), respuestas y mallas teseladas.
 - **`zc-server`:** binario IPC (`stdin/stdout` JSON) listo para ejecutarse como proceso *sidecar* independiente.
 
 ---
