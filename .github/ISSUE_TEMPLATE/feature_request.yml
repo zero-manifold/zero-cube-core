@@ -1,0 +1,19 @@
+name: Feature Request
+description: Propón una nueva capacidad geométrica o mejora en zero-cube-core
+title: "feat(core): "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problema o caso de uso
+      description: Qué necesidad resuelve esta mejora.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta técnica
+      description: Crate afectado (zc-math, zc-topo, zc-eval, zc-protocol, zc-server) y comportamiento esperado.
+    validations:
+      required: false

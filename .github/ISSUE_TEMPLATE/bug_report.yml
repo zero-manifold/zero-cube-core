@@ -1,0 +1,36 @@
+name: Bug Report
+description: Reporta un fallo en zero-cube-core (B-Rep, teselador o zc-server IPC)
+title: "fix(core): "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción del fallo
+      description: Qué ocurrió y qué esperabas que ocurriera.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión / Tag / Commit
+      placeholder: "v0.1.0 / nightly / commit SHA"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Sistema operativo
+      options:
+        - Linux
+        - Windows
+        - macOS
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Pasos o payload JSON para reproducir
+      placeholder: '{"id":1,"command":{"type":"create_cylinder","radius":5.0,"height":10.0,"segments":24}}'
+    validations:
+      required: false
