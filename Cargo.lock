@@ -124,6 +124,9 @@ dependencies = [
 [[package]]
 name = "zc-math"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "zc-protocol"
