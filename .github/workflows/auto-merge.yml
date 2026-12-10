@@ -1,8 +1,9 @@
 name: Auto-Merge (Minor & Patch)
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, labeled, unlabeled]
+  workflow_run:
+    workflows: ["CI (Core)"]
+    types: [completed]
 
 permissions:
   contents: write
@@ -11,32 +12,33 @@ permissions:
 jobs:
   auto-merge:
     runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]' || github.actor == 'unitkubo-dev'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request'
     steps:
-      - name: Dependabot metadata
-        id: metadata
-        if: github.actor == 'dependabot[bot]'
-        uses: dependabot/fetch-metadata@v3
-        with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-
-      - name: Enable auto-merge for Dependabot patch/minor
-        if: github.actor == 'dependabot[bot]' && (steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor')
-        run: gh pr merge --auto --squash "$PR_URL"
+      - name: Merge eligible non-breaking PRs
         env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          PR_JSON=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '[.[] | select(.state=="open")][0]')
+          if [ -z "$PR_JSON" ] || [ "$PR_JSON" = "null" ]; then
+            echo "No open PR for $HEAD_SHA"
+            exit 0
+          fi
+          PR_NUM=$(echo "$PR_JSON" | jq -r '.number')
+          AUTHOR=$(echo "$PR_JSON" | jq -r '.user.login')
+          HAS_BREAKING=$(echo "$PR_JSON" | jq -r '[.labels[].name] | index("breaking") != null')
 
-      - name: Enable auto-merge for non-breaking PRs
-        if: github.actor == 'unitkubo-dev' && !contains(github.event.pull_request.labels.*.name, 'breaking')
-        run: gh pr merge --auto --squash "$PR_URL"
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          if [ "$HAS_BREAKING" = "true" ]; then
+            echo "PR #$PR_NUM has breaking label; skipping auto-merge."
+            exit 0
+          fi
 
-      - name: Disable auto-merge if breaking label is present
-        if: contains(github.event.pull_request.labels.*.name, 'breaking')
-        run: gh pr merge --disable-auto "$PR_URL" || true
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          if [ "$AUTHOR" = "unitkubo-dev" ] || [ "$AUTHOR" = "dependabot[bot]" ]; then
+            echo "Auto-merging PR #$PR_NUM by $AUTHOR..."
+            gh pr merge "$PR_NUM" --repo "$REPO" --squash --delete-branch
+          else
+            echo "External contributor ($AUTHOR); manual review required."
+          fi
