@@ -2,7 +2,6 @@ name: Nightly Pre-release
 
 on:
   schedule:
-    # Todos los días a las 06:00 UTC (solo publica si hubo commits nuevos en las últimas 24h)
     - cron: "0 6 * * *"
   workflow_dispatch:
 
@@ -14,19 +13,29 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
+      target_branch: ${{ steps.check.outputs.target_branch }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
-      - name: Check if main changed in last 24h
+      - name: Resolve latest release/0.*.x branch and check 24h changes
         id: check
         run: |
+          BRANCH=$(git branch -r --list 'origin/release/0.*.x' \
+            | sed -E 's|.*origin/(release/0\.[0-9]+\.x)$|\1|' \
+            | sort -V | tail -n 1)
+          if [ -z "$BRANCH" ]; then
+            BRANCH="main"
+          fi
+          echo "target_branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          COUNT=$(git log -n 1 --since="24 hours ago" --oneline | wc -l)
+
+          COUNT=$(git log "origin/$BRANCH" -n 1 --since="24 hours ago" --oneline | wc -l)
           if [ "$COUNT" -gt 0 ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           else
@@ -39,6 +48,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check-changes.outputs.target_branch }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p zc-server
@@ -57,6 +68,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check-changes.outputs.target_branch }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p zc-server
@@ -71,11 +84,12 @@ jobs:
           path: zero-cube-core-nightly-windows-x86_64.zip
 
   publish-nightly:
-    needs: [build-linux, build-windows]
+    needs: [check-changes, build-linux, build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.check-changes.outputs.target_branch }}
           fetch-depth: 30
       - uses: actions/download-artifact@v4
         with:
@@ -84,8 +98,9 @@ jobs:
       - name: Generate recent changelog
         id: notes
         run: |
+          BRANCH="${{ needs.check-changes.outputs.target_branch }}"
           echo "NOTES<<EOF" >> "$GITHUB_OUTPUT"
-          echo "## Nightly Build ($(date -u +%Y-%m-%d))" >> "$GITHUB_OUTPUT"
+          echo "## Nightly Build ($BRANCH — $(date -u +%Y-%m-%d))" >> "$GITHUB_OUTPUT"
           echo "" >> "$GITHUB_OUTPUT"
           git log -n 15 --pretty=format:"- %s (%h)" >> "$GITHUB_OUTPUT"
           echo "" >> "$GITHUB_OUTPUT"
@@ -93,7 +108,8 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: nightly
-          name: "Nightly Pre-release (main)"
+          target_commitish: ${{ needs.check-changes.outputs.target_branch }}
+          name: "Nightly Pre-release (${{ needs.check-changes.outputs.target_branch }})"
           prerelease: true
           body: ${{ steps.notes.outputs.NOTES }}
           files: |
