@@ -426,4 +426,22 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn tessellation_is_deterministic_and_normals_are_unit() {
+        let a = evaluate_cylinder(7.5, 14.0, 32);
+        let b = evaluate_cylinder(7.5, 14.0, 32);
+        assert_eq!(a, b);
+
+        let sphere = evaluate_sphere(10.0, 16, 32);
+        assert!(sphere.is_ok());
+        if let Ok(mesh) = sphere {
+            for (p, n) in mesh.positions.iter().zip(mesh.normals.iter()) {
+                let p_len = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+                let n_len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                assert!((p_len - 10.0).abs() < 1e-4);
+                assert!((n_len - 1.0).abs() < 1e-5);
+            }
+        }
+    }
 }

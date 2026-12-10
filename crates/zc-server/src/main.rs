@@ -167,4 +167,21 @@ mod tests {
         let resp = handle_line("not-json");
         assert!(matches!(resp.outcome, Outcome::Err { .. }));
     }
+
+    #[test]
+    fn invalid_geometry_returns_structured_error() {
+        let resp = handle_line(
+            r#"{"id":9,"command":{"type":"create_cylinder","radius":-5.0,"height":10.0,"segments":24}}"#,
+        );
+        assert_eq!(resp.id, 9);
+        assert!(matches!(
+            resp.outcome,
+            Outcome::Err {
+                error: zc_protocol::CoreError {
+                    code: ErrorCode::InvalidGeometry,
+                    ..
+                }
+            }
+        ));
+    }
 }

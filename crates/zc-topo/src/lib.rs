@@ -682,4 +682,22 @@ mod tests {
             .is_err());
         assert!(sphere_brep.make_sphere(&kernel, 15, -2.0, 12, 24).is_err());
     }
+
+    #[test]
+    fn tolerance_boundary_and_fuel_budget_are_enforced() {
+        let tol = zc_math::DEFAULT_TOLERANCE;
+        let kernel = Kernel::default();
+        let mut brep = Brep::new();
+        assert!(brep.make_box(&kernel, 1, tol, 1.0, 1.0).is_err());
+        assert!(brep.make_box(&kernel, 2, tol * 2.0, 1.0, 1.0).is_ok());
+
+        let empty_fuel = Kernel {
+            tolerances: Tolerances::default(),
+            cancel: CancelToken::with_fuel(0),
+        };
+        assert_eq!(
+            brep.make_sphere(&empty_fuel, 3, 5.0, 8, 12),
+            Err(TopoError::Cancelled)
+        );
+    }
 }
