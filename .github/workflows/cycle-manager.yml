@@ -25,15 +25,15 @@ jobs:
         run: |
           VER="${{ github.event.inputs.version }}"
           if [ -z "$VER" ]; then
-            LAST_MINOR=$(git branch -r --list 'origin/release/0.*' \
-              | sed -E 's|.*origin/release/0\.([0-9]+)$|\1|' \
+            LAST_MINOR=$(git branch -r --list 'origin/release/0.*.x' \
+              | sed -E 's|.*origin/release/0\.([0-9]+)\.x$|\1|' \
               | sort -n | tail -n 1)
             if [ -z "$LAST_MINOR" ]; then
               NEXT_MINOR=1
             else
               NEXT_MINOR=$((LAST_MINOR + 1))
             fi
-            VER="0.$NEXT_MINOR"
+            VER="0.${NEXT_MINOR}.x"
           fi
 
           BRANCH="release/$VER"
