@@ -1,13 +1,20 @@
-//! 3D modeling algorithms (`F41-F43`): closed profile detection, `Extrude`, and `Revolve`.
+//! 3D modeling algorithms (`F41-F48`): closed profile detection, `Extrude`, `Revolve`, `Sweep`, `Loft`, `SSI`, and B-Rep Booleans.
 
+pub mod boolean;
 pub mod extrude;
 pub mod profile;
 pub mod revolve;
+pub mod ssi;
 pub mod sweep_loft;
 
+pub use boolean::{boolean_brep, BooleanOp, BooleanResult};
 pub use extrude::{extrude_profile, ExtrudeParams};
 pub use profile::{extract_closed_profiles, Loop2D, Profile2D, Segment2D};
 pub use revolve::{revolve_profile, RevolveAxis, RevolveParams};
+pub use ssi::{
+    intersect_planar_faces, intersect_solids_ssi, trim_polygon_by_plane, Plane, SsiSegment,
+    TouchKind,
+};
 pub use sweep_loft::{loft_profiles, sweep_profile};
 
 use thiserror::Error;
@@ -149,6 +156,164 @@ mod tests {
             if let Ok(lid) = l_id {
                 assert!(loft_brep.shells[0].closed);
                 assert!(tessellate_solid(&loft_brep, lid).is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn ssi_planar_intersection_and_polygon_trim() {
+        use zc_math::{Point3, Vec3};
+        use zc_topo::FaceId;
+
+        let poly_a = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(10.0, 0.0, 0.0),
+            Point3::new(10.0, 10.0, 0.0),
+            Point3::new(0.0, 10.0, 0.0),
+        ];
+        let poly_b = vec![
+            Point3::new(5.0, 2.0, -5.0),
+            Point3::new(5.0, 8.0, -5.0),
+            Point3::new(5.0, 8.0, 5.0),
+            Point3::new(5.0, 2.0, 5.0),
+        ];
+        let (kind, seg) = intersect_planar_faces(
+            &poly_a,
+            FaceId::from_index(0),
+            &poly_b,
+            FaceId::from_index(1),
+            1e-6,
+        );
+        assert_eq!(kind, TouchKind::Transversal);
+        assert!(seg.is_some());
+        if let Some(s) = seg {
+            let len = s.end.dist(s.start);
+            assert!((len - 6.0).abs() < 1e-6, "expected len 6, got {len}");
+        }
+
+        let cut_plane = Plane {
+            origin: Point3::new(5.0, 0.0, 0.0),
+            normal: Vec3::new(1.0, 0.0, 0.0),
+        };
+        let split = trim_polygon_by_plane(&poly_a, cut_plane, 1e-6);
+        assert!(split.front.is_some());
+        assert!(split.back.is_some());
+        assert!(split.on_segment.is_some());
+    }
+
+    #[test]
+    fn boolean_union_cut_intersect_boxes() {
+        let segs_a = rect_segments(0.0, 0.0, 10.0, 10.0);
+        let segs_b = rect_segments(5.0, 0.0, 15.0, 10.0);
+        let prof_a = extract_closed_profiles(&segs_a, 1e-6);
+        let prof_b = extract_closed_profiles(&segs_b, 1e-6);
+        assert!(prof_a.is_ok() && prof_b.is_ok());
+
+        if let (Ok(pa), Ok(pb)) = (prof_a, prof_b) {
+            let kernel = Kernel::default();
+            let mut brep = Brep::new();
+            let sa = extrude_profile(
+                &mut brep,
+                &kernel,
+                11,
+                &pa[0],
+                ExtrudeParams {
+                    distance: 10.0,
+                    symmetric: false,
+                },
+            );
+            let sb = extrude_profile(
+                &mut brep,
+                &kernel,
+                12,
+                &pb[0],
+                ExtrudeParams {
+                    distance: 10.0,
+                    symmetric: false,
+                },
+            );
+            assert!(sa.is_ok() && sb.is_ok());
+
+            if let (Ok(sa), Ok(sb)) = (sa, sb) {
+                let union_res = boolean_brep(&mut brep, &kernel, 13, sa, sb, BooleanOp::Union);
+                assert!(union_res.is_ok());
+                if let Ok(ur) = union_res {
+                    assert!(ur.solid.is_some());
+                    if let Some(uid) = ur.solid {
+                        let bbox = brep.solids[uid.index() as usize].bbox;
+                        assert!((bbox.min.x - 0.0).abs() < 1e-6);
+                        assert!((bbox.max.x - 15.0).abs() < 1e-6);
+                        assert!(tessellate_solid(&brep, uid).is_ok());
+                    }
+                }
+
+                let cut_res = boolean_brep(&mut brep, &kernel, 14, sa, sb, BooleanOp::Cut);
+                assert!(cut_res.is_ok());
+                if let Ok(cr) = cut_res {
+                    assert!(cr.solid.is_some());
+                    if let Some(cid) = cr.solid {
+                        let bbox = brep.solids[cid.index() as usize].bbox;
+                        assert!((bbox.min.x - 0.0).abs() < 1e-6);
+                        assert!((bbox.max.x - 5.0).abs() < 1e-6);
+                        assert!(tessellate_solid(&brep, cid).is_ok());
+                    }
+                }
+
+                let int_res = boolean_brep(&mut brep, &kernel, 15, sa, sb, BooleanOp::Intersect);
+                assert!(int_res.is_ok());
+                if let Ok(ir) = int_res {
+                    assert!(ir.solid.is_some());
+                    if let Some(iid) = ir.solid {
+                        let bbox = brep.solids[iid.index() as usize].bbox;
+                        assert!((bbox.min.x - 5.0).abs() < 1e-6);
+                        assert!((bbox.max.x - 10.0).abs() < 1e-6);
+                        assert!(tessellate_solid(&brep, iid).is_ok());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn boolean_2d_point_contact_detected() {
+        let segs_a = rect_segments(0.0, 0.0, 10.0, 10.0);
+        let segs_b = rect_segments(10.0, 10.0, 20.0, 20.0);
+        let prof_a = extract_closed_profiles(&segs_a, 1e-6);
+        let prof_b = extract_closed_profiles(&segs_b, 1e-6);
+        assert!(prof_a.is_ok() && prof_b.is_ok());
+
+        if let (Ok(pa), Ok(pb)) = (prof_a, prof_b) {
+            let kernel = Kernel::default();
+            let mut brep = Brep::new();
+            let sa = extrude_profile(
+                &mut brep,
+                &kernel,
+                21,
+                &pa[0],
+                ExtrudeParams {
+                    distance: 10.0,
+                    symmetric: false,
+                },
+            );
+            let sb = extrude_profile(
+                &mut brep,
+                &kernel,
+                22,
+                &pb[0],
+                ExtrudeParams {
+                    distance: 10.0,
+                    symmetric: false,
+                },
+            );
+            assert!(sa.is_ok() && sb.is_ok());
+
+            if let (Ok(sa), Ok(sb)) = (sa, sb) {
+                let res = boolean_brep(&mut brep, &kernel, 23, sa, sb, BooleanOp::Intersect);
+                assert!(res.is_ok());
+                if let Ok(r) = res {
+                    assert!(r.solid.is_none());
+                    assert!(!r.contact_points.is_empty());
+                }
             }
         }
     }
