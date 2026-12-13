@@ -269,6 +269,17 @@ pub enum Command {
         /// View preset: `"front"`, `"top"`, `"right"`, or `"iso"`.
         view: String,
     },
+    /// Checks 3D printability (watertightness, min wall, overhangs) (`Ciclo 3 #10`).
+    CheckPrintabilityBox {
+        /// Box width along X.
+        width: f64,
+        /// Box height along Y.
+        height: f64,
+        /// Box depth along Z.
+        depth: f64,
+        /// Minimum allowed wall/dimension in mm.
+        min_wall_mm: f64,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
@@ -353,6 +364,19 @@ pub enum CorePayload {
         visible: Vec<[f64; 4]>,
         /// Hidden 2D line segments `[x0, y0, x1, y1]`.
         hidden: Vec<[f64; 4]>,
+    },
+    /// Printability / DFM check summary (`Ciclo 3 #10`).
+    Printability {
+        /// Whether the solid is printable without warnings.
+        printable: bool,
+        /// Whether the mesh is watertight.
+        watertight: bool,
+        /// Minimum dimension in mm.
+        min_dim_mm: f64,
+        /// Overhang faces exceeding threshold.
+        overhang_faces: usize,
+        /// DFM warnings.
+        warnings: Vec<String>,
     },
 }
 
