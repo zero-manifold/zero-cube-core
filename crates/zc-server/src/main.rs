@@ -8,8 +8,8 @@ use zc_algos::{
     RevolveAxis, RevolveParams, Segment2D, ShellParams, StepExportItem, StlFormat,
 };
 use zc_eval::{
-    evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, tessellate_solid, Depsgraph,
-    FeatureOp,
+    evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, generate_field_lattice_mesh,
+    tessellate_solid, Depsgraph, FeatureOp, FieldExpr, FieldPatternParams,
 };
 use zc_protocol::{
     BooleanOpKind, Command, CorePayload, ErrorCode, Request, Response, SketchConstraintSpec,
@@ -652,6 +652,52 @@ fn dispatch(req: Request) -> Response {
                 }
             }
         }
+        Command::FieldPatternBox {
+            width,
+            height,
+            depth,
+            counts,
+            spacing,
+            field_kind,
+            min_scale,
+            max_scale,
+            threshold,
+        } => {
+            let base = match evaluate_box(width, height, depth) {
+                Ok(m) => m,
+                Err(err) => return Response::err(req.id, err.code, err.message),
+            };
+            let field = match field_kind.to_ascii_lowercase().as_str() {
+                "gyroid" => FieldExpr::Gyroid {
+                    frequency: std::f64::consts::TAU / (spacing[0].max(1.0) * 2.0),
+                    iso_offset: 0.5,
+                },
+                "linear" => FieldExpr::linear_gradient(
+                    [0.0, 0.0, 0.0],
+                    [1.0, 0.0, 0.0],
+                    0.2,
+                    1.0,
+                    (f64::from(counts[0].max(1)) * spacing[0]).max(1.0),
+                ),
+                _ => FieldExpr::radial(
+                    [0.0, 0.0, 0.0],
+                    (f64::from(counts[0].max(1)) * spacing[0]).max(1.0),
+                    1.0,
+                    0.1,
+                ),
+            };
+            let params = FieldPatternParams {
+                counts,
+                spacing,
+                min_scale,
+                max_scale,
+                threshold,
+            };
+            match generate_field_lattice_mesh(&base, &field, &params) {
+                Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+                Err(err) => Response::err(req.id, err.code, err.message),
+            }
+        }
     }
 }
 
@@ -866,6 +912,17 @@ mod tests {
                     watertight: true,
                     ..
                 }
+            }
+        ));
+
+        let fld_resp = handle_line(
+            r#"{"id":20,"command":{"type":"field_pattern_box","width":4.0,"height":4.0,"depth":4.0,"counts":[3,3,1],"spacing":[8.0,8.0,8.0],"field_kind":"radial","min_scale":0.3,"max_scale":1.0,"threshold":0.1}}"#,
+        );
+        assert_eq!(fld_resp.id, 20);
+        assert!(matches!(
+            fld_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
             }
         ));
     }

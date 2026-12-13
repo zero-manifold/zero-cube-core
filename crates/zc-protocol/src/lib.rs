@@ -237,6 +237,27 @@ pub enum Command {
         /// `"stl"` or `"3mf"`.
         format: String,
     },
+    /// Generates a field-modulated variable lattice of boxes (`Ciclo 3 #6`).
+    FieldPatternBox {
+        /// Base cell box width along X.
+        width: f64,
+        /// Base cell box height along Y.
+        height: f64,
+        /// Base cell box depth along Z.
+        depth: f64,
+        /// Grid counts `[nx, ny, nz]`.
+        counts: [u32; 3],
+        /// Grid pitch `[sx, sy, sz]` in mm.
+        spacing: [f64; 3],
+        /// Field kind: `"radial"`, `"linear"`, or `"gyroid"`.
+        field_kind: String,
+        /// Minimum instance scale.
+        min_scale: f64,
+        /// Maximum instance scale.
+        max_scale: f64,
+        /// Field culling threshold.
+        threshold: f64,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
