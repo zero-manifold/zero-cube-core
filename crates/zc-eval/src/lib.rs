@@ -1,8 +1,10 @@
 //! Evaluation graph and B-Rep tessellation for `zero-cube-core`.
 
 pub mod depsgraph;
+pub mod fields;
 
 pub use depsgraph::{Depsgraph, FeatureOp, NodeId};
+pub use fields::{generate_field_lattice_mesh, FieldExpr, FieldPatternParams, MAX_FIELD_CELLS};
 
 use zc_math::{Point3, DEFAULT_TOLERANCE};
 use zc_mesh::MeshBody;
