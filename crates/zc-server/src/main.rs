@@ -2,8 +2,8 @@
 
 use std::io::{self, BufRead, Write};
 use zc_algos::{
-    boolean_brep, extract_closed_profiles, extrude_profile, revolve_profile, BooleanOp,
-    ExtrudeParams, RevolveAxis, RevolveParams, Segment2D,
+    boolean_brep, chamfer_solid_edges, extract_closed_profiles, extrude_profile, revolve_profile,
+    BooleanOp, ChamferParams, ExtrudeParams, RevolveAxis, RevolveParams, Segment2D,
 };
 use zc_eval::{evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, tessellate_solid};
 use zc_protocol::{
@@ -421,6 +421,36 @@ fn dispatch(req: Request) -> Response {
                 Err(e) => Response::err(req.id, ErrorCode::KernelError, e.to_string()),
             }
         }
+        Command::ChamferBox {
+            width,
+            height,
+            depth,
+            edge_indices,
+            distance,
+            angle_deg,
+        } => {
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
+                Ok(id) => id,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            let params = if (angle_deg - 45.0).abs() <= 1e-6 {
+                ChamferParams::Equal { distance }
+            } else {
+                ChamferParams::DistanceAngle {
+                    distance,
+                    angle_deg,
+                }
+            };
+            match chamfer_solid_edges(&mut brep, &kernel, 2, box_id, &edge_indices, params) {
+                Ok(cid) => match tessellate_solid(&brep, cid) {
+                    Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+                    Err(err) => Response::err(req.id, err.code, err.message),
+                },
+                Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            }
+        }
     }
 }
 
@@ -532,6 +562,17 @@ mod tests {
             bool_resp.outcome,
             Outcome::Ok {
                 payload: CorePayload::BooleanMesh { mesh: Some(_), .. }
+            }
+        ));
+
+        let ch_resp = handle_line(
+            r#"{"id":12,"command":{"type":"chamfer_box","width":20.0,"height":20.0,"depth":20.0,"edge_indices":[0],"distance":2.0,"angle_deg":45.0}}"#,
+        );
+        assert_eq!(ch_resp.id, 12);
+        assert!(matches!(
+            ch_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
             }
         ));
     }

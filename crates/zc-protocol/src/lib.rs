@@ -138,6 +138,21 @@ pub enum Command {
         /// Tool box operand.
         b: BoxOperand,
     },
+    /// Applies a planar chamfer to selected edges of a box (`Ciclo 3 #1`).
+    ChamferBox {
+        /// Box width along X.
+        width: f64,
+        /// Box height along Y.
+        height: f64,
+        /// Box depth along Z.
+        depth: f64,
+        /// Edge indices (`0..11`) to chamfer.
+        edge_indices: Vec<usize>,
+        /// Setback distance.
+        distance: f64,
+        /// Angle in degrees (`45.0` for equal chamfer).
+        angle_deg: f64,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
