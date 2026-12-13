@@ -11,6 +11,7 @@ zc-topo = { workspace = true }
 
 [dev-dependencies]
 zc-eval = { workspace = true }
+zc-sketch = { path = "../zc-sketch" }
 
 [lints]
 workspace = true
