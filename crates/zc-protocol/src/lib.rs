@@ -224,6 +224,19 @@ pub enum Command {
         /// Raw ISO 10303-21 STEP payload.
         step_text: String,
     },
+    /// Exports a box solid as watertight STL (ASCII) or 3MF XML (`Ciclo 3 #5`).
+    ExportMesh {
+        /// Solid name.
+        name: String,
+        /// Box width along X.
+        width: f64,
+        /// Box height along Y.
+        height: f64,
+        /// Box depth along Z.
+        depth: f64,
+        /// `"stl"` or `"3mf"`.
+        format: String,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
@@ -288,6 +301,17 @@ pub enum CorePayload {
     StepText {
         /// Complete STEP AP242 file text.
         step_text: String,
+    },
+    /// Watertight STL/3MF export payload (`Ciclo 3 #5`).
+    ExportedMesh {
+        /// Format (`"stl"` or `"3mf"`).
+        format: String,
+        /// UTF-8 payload (ASCII STL or 3MF XML).
+        content: String,
+        /// Whether the exported mesh passed watertightness (`boundary_edges == 0`).
+        watertight: bool,
+        /// Number of sliver triangles removed during repair.
+        slivers_removed: usize,
     },
 }
 

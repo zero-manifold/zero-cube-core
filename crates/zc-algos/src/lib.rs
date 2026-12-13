@@ -4,6 +4,7 @@ pub mod boolean;
 pub mod chamfer;
 pub mod extrude;
 pub mod fillet;
+pub mod mesh_export;
 pub mod pattern;
 pub mod profile;
 pub mod revolve;
@@ -16,6 +17,10 @@ pub use boolean::{boolean_brep, BooleanOp, BooleanResult};
 pub use chamfer::{chamfer_solid_edges, ChamferParams};
 pub use extrude::{extrude_profile, ExtrudeParams};
 pub use fillet::{fillet_solid_edges, FilletParams};
+pub use mesh_export::{
+    export_solid_3mf_watertight, export_solid_stl_watertight, repair_watertight_mesh, StlFormat,
+    WatertightReport,
+};
 pub use pattern::{pattern_solid, CircularPatternParams, LinearPatternParams, PatternParams};
 pub use profile::{extract_closed_profiles, Loop2D, Profile2D, Segment2D};
 pub use revolve::{revolve_profile, RevolveAxis, RevolveParams};
