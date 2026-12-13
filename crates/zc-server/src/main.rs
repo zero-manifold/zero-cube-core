@@ -2,9 +2,10 @@
 
 use std::io::{self, BufRead, Write};
 use zc_algos::{
-    boolean_brep, chamfer_solid_edges, extract_closed_profiles, extrude_profile,
-    fillet_solid_edges, revolve_profile, shell_solid, BooleanOp, ChamferParams, ExtrudeParams,
-    FilletParams, RevolveAxis, RevolveParams, Segment2D, ShellParams,
+    boolean_brep, chamfer_solid_edges, export_step, extract_closed_profiles, extrude_profile,
+    fillet_solid_edges, import_step, revolve_profile, shell_solid, BooleanOp, ChamferParams,
+    ExtrudeParams, FilletParams, RevolveAxis, RevolveParams, Segment2D, ShellParams,
+    StepExportItem,
 };
 use zc_eval::{
     evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, tessellate_solid, Depsgraph,
@@ -558,6 +559,54 @@ fn dispatch(req: Request) -> Response {
                 Err(err) => Response::err(req.id, err.code, err.message),
             }
         }
+        Command::ExportStep {
+            name,
+            width,
+            height,
+            depth,
+            material,
+            density_kg_m3,
+            placement,
+        } => {
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
+                Ok(id) => id,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            match export_step(
+                &brep,
+                &kernel,
+                &[StepExportItem {
+                    name,
+                    solid_id: box_id,
+                    material,
+                    density_kg_m3,
+                    placement,
+                }],
+            ) {
+                Ok(step_text) => Response::ok(req.id, CorePayload::StepText { step_text }),
+                Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            }
+        }
+        Command::ImportStep { step_text } => {
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            match import_step(&mut brep, &kernel, 1, &step_text) {
+                Ok(bodies) => match bodies.first() {
+                    Some(first) => match tessellate_solid(&brep, first.solid_id) {
+                        Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+                        Err(err) => Response::err(req.id, err.code, err.message),
+                    },
+                    None => Response::err(
+                        req.id,
+                        ErrorCode::InvalidGeometry,
+                        "STEP import produced no solids".to_string(),
+                    ),
+                },
+                Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            }
+        }
     }
 }
 
@@ -715,5 +764,36 @@ mod tests {
                 payload: CorePayload::Mesh(_)
             }
         ));
+
+        let step_exp = handle_line(
+            r#"{"id":16,"command":{"type":"export_step","name":"Part1","width":10.0,"height":10.0,"depth":10.0,"material":"Aluminum 6061","density_kg_m3":2700.0,"placement":[0.0,0.0,0.0]}}"#,
+        );
+        assert_eq!(step_exp.id, 16);
+        assert!(matches!(
+            step_exp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::StepText { .. }
+            }
+        ));
+        if let Outcome::Ok {
+            payload: CorePayload::StepText { step_text },
+        } = step_exp.outcome
+        {
+            let req = serde_json::json!({
+                "id": 17,
+                "command": {
+                    "type": "import_step",
+                    "step_text": step_text
+                }
+            });
+            let step_imp = handle_line(&req.to_string());
+            assert_eq!(step_imp.id, 17);
+            assert!(matches!(
+                step_imp.outcome,
+                Outcome::Ok {
+                    payload: CorePayload::Mesh(_)
+                }
+            ));
+        }
     }
 }
