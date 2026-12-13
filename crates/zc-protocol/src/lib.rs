@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Current IPC wire protocol version.
-pub const PROTOCOL_VERSION: &str = "0.1";
+pub const PROTOCOL_VERSION: &str = "0.2";
 
 /// Request envelope sent from the CAD client to `zc-server`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -13,6 +13,43 @@ pub struct Request {
     pub id: u64,
     /// Command to execute in the geometry core.
     pub command: Command,
+}
+
+/// 2D sketch constraint specification for IPC (`v0.2`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SketchConstraintSpec {
+    /// Fix a 2D point at `(x, y)`.
+    FixedPoint { point: usize, x: f64, y: f64 },
+    /// Force a 2D line horizontal.
+    Horizontal { line: usize },
+    /// Force a 2D line vertical.
+    Vertical { line: usize },
+    /// Constrain Euclidean distance between two points.
+    Distance { p1: usize, p2: usize, value: f64 },
+    /// Constrain two lines to equal length.
+    EqualLength { l1: usize, l2: usize },
+}
+
+/// Supported B-Rep boolean operations over IPC (`v0.2`).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BooleanOpKind {
+    /// Solid union (`A ∪ B`).
+    Union,
+    /// Solid difference (`A \ B`).
+    Cut,
+    /// Solid intersection (`A ∩ B`).
+    Intersect,
+}
+
+/// Axis-aligned box operand for IPC boolean commands (`v0.2`).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct BoxOperand {
+    /// Minimum corner `[x, y, z]`.
+    pub origin: [f64; 3],
+    /// Positive dimensions `[width, height, depth]`.
+    pub size: [f64; 3],
 }
 
 /// Commands supported by the geometry core over IPC.
@@ -79,6 +116,28 @@ pub enum Command {
         /// Angular segments.
         segments: u32,
     },
+    /// Solves a 2D constrained sketch (`v0.2`).
+    SolveSketch {
+        /// Initial 2D point coordinates `[x, y]`.
+        points: Vec<[f64; 2]>,
+        /// Line segments `[p_start, p_end]` indexing into `points`.
+        lines: Vec<[usize; 2]>,
+        /// Geometric and dimensional constraints.
+        constraints: Vec<SketchConstraintSpec>,
+        /// Maximum solver iterations.
+        max_iters: u32,
+        /// Residual convergence tolerance.
+        tol: f64,
+    },
+    /// Executes a B-Rep boolean operation between two boxes (`v0.2`).
+    BooleanBoxes {
+        /// Boolean operation kind.
+        op: BooleanOpKind,
+        /// Subject box operand.
+        a: BoxOperand,
+        /// Tool box operand.
+        b: BoxOperand,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
@@ -119,6 +178,26 @@ pub enum CorePayload {
     },
     /// Tessellated triangle + edge mesh ready for GPU upload.
     Mesh(MeshData),
+    /// Solved 2D sketch coordinates and DOF status (`v0.2`).
+    SketchSolved {
+        /// Solved 2D point coordinates.
+        points: Vec<[f64; 2]>,
+        /// Remaining degrees of freedom.
+        dof: usize,
+        /// Whether residual converged within tolerance.
+        converged: bool,
+        /// Maximum constraint residual.
+        max_residual: f64,
+    },
+    /// Boolean result mesh (optional if empty, e.g. `A \ A`) (`v0.2`).
+    BooleanMesh {
+        /// Resulting solid mesh, if non-empty.
+        mesh: Option<MeshData>,
+        /// Number of contact points detected.
+        contact_points: usize,
+        /// Number of SSI intersection segments detected.
+        contact_segments: usize,
+    },
 }
 
 /// GPU-ready triangle mesh and B-Rep silhouette/crease edge segments.
