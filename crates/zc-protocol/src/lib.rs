@@ -258,6 +258,17 @@ pub enum Command {
         /// Field culling threshold.
         threshold: f64,
     },
+    /// Projects a box solid onto an orthographic 2D view with HLR (`Ciclo 3 #7`).
+    ProjectHlrBox {
+        /// Box width along X.
+        width: f64,
+        /// Box height along Y.
+        height: f64,
+        /// Box depth along Z.
+        depth: f64,
+        /// View preset: `"front"`, `"top"`, `"right"`, or `"iso"`.
+        view: String,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
@@ -333,6 +344,15 @@ pub enum CorePayload {
         watertight: bool,
         /// Number of sliver triangles removed during repair.
         slivers_removed: usize,
+    },
+    /// Orthographic 2D HLR projection segments (`Ciclo 3 #7`).
+    HlrProjection {
+        /// View preset name.
+        view: String,
+        /// Visible 2D line segments `[x0, y0, x1, y1]`.
+        visible: Vec<[f64; 4]>,
+        /// Hidden 2D line segments `[x0, y0, x1, y1]`.
+        hidden: Vec<[f64; 4]>,
     },
 }
 
