@@ -1,8 +1,13 @@
 //! Sidecar IPC server for `zero-cube-core` communicating over newline-delimited JSON.
 
 use std::io::{self, BufRead, Write};
-use zc_eval::{evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere};
+use zc_algos::{
+    extract_closed_profiles, extrude_profile, revolve_profile, ExtrudeParams, RevolveAxis,
+    RevolveParams, Segment2D,
+};
+use zc_eval::{evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, tessellate_solid};
 use zc_protocol::{Command, CorePayload, ErrorCode, Request, Response, PROTOCOL_VERSION};
+use zc_topo::{Brep, Kernel};
 
 fn main() -> io::Result<()> {
     if std::env::args().any(|arg| arg == "--version") {
@@ -98,6 +103,97 @@ fn dispatch(req: Request) -> Response {
             Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
             Err(err) => Response::err(req.id, err.code, err.message),
         },
+        Command::ExtrudeProfile {
+            points,
+            distance,
+            symmetric,
+        } => {
+            if points.len() < 3 {
+                return Response::err(
+                    req.id,
+                    ErrorCode::InvalidGeometry,
+                    "extrude_profile requires at least 3 points",
+                );
+            }
+            let segs: Vec<Segment2D> = (0..points.len())
+                .map(|i| Segment2D::new(points[i], points[(i + 1) % points.len()]))
+                .collect();
+            let profiles = match extract_closed_profiles(&segs, 1e-6) {
+                Ok(p) => p,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let solid_id = match extrude_profile(
+                &mut brep,
+                &kernel,
+                1,
+                &profiles[0],
+                ExtrudeParams {
+                    distance,
+                    symmetric,
+                },
+            ) {
+                Ok(id) => id,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            match tessellate_solid(&brep, solid_id) {
+                Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+                Err(err) => Response::err(req.id, err.code, err.message),
+            }
+        }
+        Command::RevolveProfile {
+            points,
+            axis,
+            angle_radians,
+            segments,
+        } => {
+            if points.len() < 3 {
+                return Response::err(
+                    req.id,
+                    ErrorCode::InvalidGeometry,
+                    "revolve_profile requires at least 3 points",
+                );
+            }
+            let rev_axis = match axis.to_ascii_lowercase().as_str() {
+                "x" => RevolveAxis::X,
+                "y" => RevolveAxis::Y,
+                _ => {
+                    return Response::err(
+                        req.id,
+                        ErrorCode::InvalidRequest,
+                        "revolve axis must be \"x\" or \"y\"",
+                    );
+                }
+            };
+            let segs: Vec<Segment2D> = (0..points.len())
+                .map(|i| Segment2D::new(points[i], points[(i + 1) % points.len()]))
+                .collect();
+            let profiles = match extract_closed_profiles(&segs, 1e-6) {
+                Ok(p) => p,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let solid_id = match revolve_profile(
+                &mut brep,
+                &kernel,
+                1,
+                &profiles[0],
+                rev_axis,
+                RevolveParams {
+                    angle_radians,
+                    segments,
+                },
+            ) {
+                Ok(id) => id,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            match tessellate_solid(&brep, solid_id) {
+                Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+                Err(err) => Response::err(req.id, err.code, err.message),
+            }
+        }
     }
 }
 

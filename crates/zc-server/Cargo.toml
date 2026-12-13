@@ -10,4 +10,6 @@ workspace = true
 [dependencies]
 serde_json.workspace = true
 zc-eval.workspace = true
+zc-algos = { path = "../zc-algos" }
+zc-topo.workspace = true
 zc-protocol.workspace = true
