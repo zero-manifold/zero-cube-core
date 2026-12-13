@@ -4,8 +4,9 @@ use std::io::{self, BufRead, Write};
 use zc_algos::{
     boolean_brep, chamfer_solid_edges, export_solid_3mf_watertight, export_solid_stl_watertight,
     export_step, extract_closed_profiles, extrude_profile, fillet_solid_edges, import_step,
-    revolve_profile, shell_solid, BooleanOp, ChamferParams, ExtrudeParams, FilletParams,
-    RevolveAxis, RevolveParams, Segment2D, ShellParams, StepExportItem, StlFormat,
+    project_solid_hlr, revolve_profile, shell_solid, BooleanOp, ChamferParams, ExtrudeParams,
+    FilletParams, HlrView, RevolveAxis, RevolveParams, Segment2D, ShellParams, StepExportItem,
+    StlFormat,
 };
 use zc_eval::{
     evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, generate_field_lattice_mesh,
@@ -698,6 +699,53 @@ fn dispatch(req: Request) -> Response {
                 Err(err) => Response::err(req.id, err.code, err.message),
             }
         }
+        Command::ProjectHlrBox {
+            width,
+            height,
+            depth,
+            view,
+        } => {
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
+                Ok(id) => id,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            let hlr_view = match view.to_ascii_lowercase().as_str() {
+                "top" => HlrView::top(),
+                "right" => HlrView::right(),
+                "iso" | "isometric" => match HlrView::isometric() {
+                    Ok(v) => v,
+                    Err(e) => {
+                        return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string())
+                    }
+                },
+                _ => HlrView::front(),
+            };
+            match project_solid_hlr(&brep, &kernel, box_id, &hlr_view) {
+                Ok(drawing) => {
+                    let visible = drawing
+                        .visible
+                        .into_iter()
+                        .map(|(a, b)| [a[0], a[1], b[0], b[1]])
+                        .collect();
+                    let hidden = drawing
+                        .hidden
+                        .into_iter()
+                        .map(|(a, b)| [a[0], a[1], b[0], b[1]])
+                        .collect();
+                    Response::ok(
+                        req.id,
+                        CorePayload::HlrProjection {
+                            view,
+                            visible,
+                            hidden,
+                        },
+                    )
+                }
+                Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            }
+        }
     }
 }
 
@@ -923,6 +971,17 @@ mod tests {
             fld_resp.outcome,
             Outcome::Ok {
                 payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let hlr_resp = handle_line(
+            r#"{"id":21,"command":{"type":"project_hlr_box","width":10.0,"height":10.0,"depth":10.0,"view":"iso"}}"#,
+        );
+        assert_eq!(hlr_resp.id, 21);
+        assert!(matches!(
+            hlr_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::HlrProjection { .. }
             }
         ));
     }

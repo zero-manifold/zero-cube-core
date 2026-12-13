@@ -4,6 +4,7 @@ pub mod boolean;
 pub mod chamfer;
 pub mod extrude;
 pub mod fillet;
+pub mod hlr;
 pub mod mesh_export;
 pub mod pattern;
 pub mod profile;
@@ -17,6 +18,7 @@ pub use boolean::{boolean_brep, BooleanOp, BooleanResult};
 pub use chamfer::{chamfer_solid_edges, ChamferParams};
 pub use extrude::{extrude_profile, ExtrudeParams};
 pub use fillet::{fillet_solid_edges, FilletParams};
+pub use hlr::{project_solid_hlr, HlrDrawing, HlrView};
 pub use mesh_export::{
     export_solid_3mf_watertight, export_solid_stl_watertight, repair_watertight_mesh, StlFormat,
     WatertightReport,
