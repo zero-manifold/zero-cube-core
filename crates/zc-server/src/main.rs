@@ -3,10 +3,13 @@
 use std::io::{self, BufRead, Write};
 use zc_algos::{
     boolean_brep, chamfer_solid_edges, extract_closed_profiles, extrude_profile,
-    fillet_solid_edges, revolve_profile, BooleanOp, ChamferParams, ExtrudeParams, FilletParams,
-    RevolveAxis, RevolveParams, Segment2D,
+    fillet_solid_edges, revolve_profile, shell_solid, BooleanOp, ChamferParams, ExtrudeParams,
+    FilletParams, RevolveAxis, RevolveParams, Segment2D, ShellParams,
 };
-use zc_eval::{evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, tessellate_solid};
+use zc_eval::{
+    evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, tessellate_solid, Depsgraph,
+    FeatureOp,
+};
 use zc_protocol::{
     BooleanOpKind, Command, CorePayload, ErrorCode, Request, Response, SketchConstraintSpec,
     PROTOCOL_VERSION,
@@ -481,6 +484,80 @@ fn dispatch(req: Request) -> Response {
                 Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
             }
         }
+        Command::ShellBox {
+            width,
+            height,
+            depth,
+            open_face_indices,
+            thickness,
+        } => {
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
+                Ok(id) => id,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            match shell_solid(
+                &mut brep,
+                &kernel,
+                2,
+                box_id,
+                &ShellParams {
+                    thickness,
+                    open_face_indices,
+                },
+            ) {
+                Ok(sid) => match tessellate_solid(&brep, sid) {
+                    Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+                    Err(err) => Response::err(req.id, err.code, err.message),
+                },
+                Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            }
+        }
+        Command::PatternBox {
+            width,
+            height,
+            depth,
+            circular,
+            count1,
+            spacing1,
+            count2,
+            spacing2,
+            total_angle_deg,
+        } => {
+            let mut graph = Depsgraph::new();
+            let kernel = Kernel::default();
+            let base = graph.add_node(
+                FeatureOp::Box {
+                    width,
+                    height,
+                    depth,
+                },
+                Vec::new(),
+            );
+            let pat_op = if circular {
+                FeatureOp::CircularPattern {
+                    axis_origin: [spacing1, 0.0, 0.0],
+                    axis_dir: [0.0, 0.0, 1.0],
+                    count: count1,
+                    total_angle_deg,
+                }
+            } else {
+                FeatureOp::LinearPattern {
+                    dir1: [1.0, 0.0, 0.0],
+                    count1,
+                    spacing1,
+                    dir2: Some([0.0, 1.0, 0.0]),
+                    count2: count2.max(1),
+                    spacing2,
+                }
+            };
+            let pat = graph.add_node(pat_op, vec![base]);
+            match graph.evaluate_mesh(&kernel, pat) {
+                Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh.clone())),
+                Err(err) => Response::err(req.id, err.code, err.message),
+            }
+        }
     }
 }
 
@@ -612,6 +689,28 @@ mod tests {
         assert_eq!(fil_resp.id, 13);
         assert!(matches!(
             fil_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let sh_resp = handle_line(
+            r#"{"id":14,"command":{"type":"shell_box","width":20.0,"height":10.0,"depth":10.0,"open_face_indices":[1],"thickness":1.5}}"#,
+        );
+        assert_eq!(sh_resp.id, 14);
+        assert!(matches!(
+            sh_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let pat_resp = handle_line(
+            r#"{"id":15,"command":{"type":"pattern_box","width":4.0,"height":4.0,"depth":4.0,"circular":false,"count1":3,"spacing1":6.0,"count2":2,"spacing2":6.0,"total_angle_deg":360.0}}"#,
+        );
+        assert_eq!(pat_resp.id, 15);
+        assert!(matches!(
+            pat_resp.outcome,
             Outcome::Ok {
                 payload: CorePayload::Mesh(_)
             }
