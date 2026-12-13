@@ -113,10 +113,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "zc-algos"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "zc-eval",
+ "zc-math",
+ "zc-topo",
+]
+
+[[package]]
 name = "zc-eval"
 version = "0.1.0"
 dependencies = [
  "zc-math",
+ "zc-mesh",
  "zc-protocol",
  "zc-topo",
 ]
@@ -124,6 +135,15 @@ dependencies = [
 [[package]]
 name = "zc-math"
 version = "0.1.0"
+
+[[package]]
+name = "zc-mesh"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "zc-math",
+ "zc-protocol",
+]
 
 [[package]]
 name = "zc-protocol"
@@ -138,8 +158,19 @@ name = "zc-server"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "zc-algos",
  "zc-eval",
  "zc-protocol",
+ "zc-topo",
+]
+
+[[package]]
+name = "zc-sketch"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror",
+ "zc-math",
 ]
 
 [[package]]

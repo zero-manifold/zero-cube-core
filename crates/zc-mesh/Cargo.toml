@@ -1,0 +1,13 @@
+[package]
+name = "zc-mesh"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+zc-math = { workspace = true }
+zc-protocol = { workspace = true }

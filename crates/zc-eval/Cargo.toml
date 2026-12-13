@@ -9,5 +9,6 @@ workspace = true
 
 [dependencies]
 zc-math.workspace = true
+zc-mesh.workspace = true
 zc-protocol.workspace = true
 zc-topo.workspace = true
