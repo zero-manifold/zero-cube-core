@@ -2,8 +2,9 @@
 
 use std::io::{self, BufRead, Write};
 use zc_algos::{
-    boolean_brep, chamfer_solid_edges, extract_closed_profiles, extrude_profile, revolve_profile,
-    BooleanOp, ChamferParams, ExtrudeParams, RevolveAxis, RevolveParams, Segment2D,
+    boolean_brep, chamfer_solid_edges, extract_closed_profiles, extrude_profile,
+    fillet_solid_edges, revolve_profile, BooleanOp, ChamferParams, ExtrudeParams, FilletParams,
+    RevolveAxis, RevolveParams, Segment2D,
 };
 use zc_eval::{evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, tessellate_solid};
 use zc_protocol::{
@@ -451,6 +452,35 @@ fn dispatch(req: Request) -> Response {
                 Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
             }
         }
+        Command::FilletBox {
+            width,
+            height,
+            depth,
+            edge_indices,
+            radius,
+            segments,
+        } => {
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
+                Ok(id) => id,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            match fillet_solid_edges(
+                &mut brep,
+                &kernel,
+                2,
+                box_id,
+                &edge_indices,
+                FilletParams { radius, segments },
+            ) {
+                Ok(fid) => match tessellate_solid(&brep, fid) {
+                    Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+                    Err(err) => Response::err(req.id, err.code, err.message),
+                },
+                Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            }
+        }
     }
 }
 
@@ -571,6 +601,17 @@ mod tests {
         assert_eq!(ch_resp.id, 12);
         assert!(matches!(
             ch_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let fil_resp = handle_line(
+            r#"{"id":13,"command":{"type":"fillet_box","width":20.0,"height":20.0,"depth":20.0,"edge_indices":[0],"radius":2.0,"segments":8}}"#,
+        );
+        assert_eq!(fil_resp.id, 13);
+        assert!(matches!(
+            fil_resp.outcome,
             Outcome::Ok {
                 payload: CorePayload::Mesh(_)
             }
