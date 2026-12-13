@@ -9,6 +9,7 @@ members = [
     "crates/zc-algos",
     "crates/zc-mesh",
     "crates/zc-server",
+    "crates/zc-mcp",
 ]
 
 [workspace.package]

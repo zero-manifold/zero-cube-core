@@ -20,8 +20,8 @@ pub use extrude::{extrude_profile, ExtrudeParams};
 pub use fillet::{fillet_solid_edges, FilletParams};
 pub use hlr::{project_solid_hlr, HlrDrawing, HlrView};
 pub use mesh_export::{
-    export_solid_3mf_watertight, export_solid_stl_watertight, repair_watertight_mesh, StlFormat,
-    WatertightReport,
+    check_solid_printability, export_solid_3mf_watertight, export_solid_stl_watertight,
+    repair_watertight_mesh, PrintabilityReport, StlFormat, WatertightReport,
 };
 pub use pattern::{pattern_solid, CircularPatternParams, LinearPatternParams, PatternParams};
 pub use profile::{extract_closed_profiles, Loop2D, Profile2D, Segment2D};

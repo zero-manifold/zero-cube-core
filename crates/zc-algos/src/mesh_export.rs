@@ -180,6 +180,83 @@ pub fn export_solid_3mf_watertight(
     Ok((to_3mf(&mesh), report))
 }
 
+/// Printability / DFM diagnostic report for a B-Rep solid (`Ciclo 3 #10`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PrintabilityReport {
+    /// `true` when the solid is watertight and triggers zero DFM warnings.
+    pub printable: bool,
+    /// `true` when the repaired mesh has zero open boundary edges.
+    pub watertight: bool,
+    /// Minimum bounding box extent in mm.
+    pub min_dim_mm: f64,
+    /// Number of downward-facing overhang faces exceeding `max_overhang_deg`.
+    pub overhang_faces: usize,
+    /// Human-readable DFM warnings.
+    pub warnings: Vec<String>,
+}
+
+/// Evaluates watertightness, minimum wall dimension, and overhangs for 3D printing (`Ciclo 3 #10`).
+pub fn check_solid_printability(
+    brep: &Brep,
+    kernel: &Kernel,
+    solid_id: SolidId,
+    min_wall_mm: f64,
+    max_overhang_deg: f64,
+) -> Result<PrintabilityReport, AlgosError> {
+    if !kernel.cancel.consume_fuel() {
+        return Err(AlgosError::Topo(TopoError::Cancelled));
+    }
+    let mut mesh = tessellate_solid_f64(brep, solid_id)?;
+    let tol = solid_relative_tol(&mesh, kernel.tolerances.zone_tol_3d);
+    let rep = repair_watertight_mesh(&mut mesh, tol);
+
+    let mut warnings = Vec::new();
+    if !rep.is_watertight {
+        warnings.push(format!(
+            "mesh is not watertight ({} boundary edges)",
+            rep.boundary_edges
+        ));
+    }
+
+    let (min_dim_mm, min_z) = if let Some(bbox) = mesh.bbox() {
+        let dx = bbox.max.x - bbox.min.x;
+        let dy = bbox.max.y - bbox.min.y;
+        let dz = bbox.max.z - bbox.min.z;
+        (dx.min(dy).min(dz), bbox.min.z)
+    } else {
+        (0.0, 0.0)
+    };
+    if min_dim_mm < min_wall_mm {
+        warnings.push(format!(
+            "minimum dimension {min_dim_mm:.2} mm is below {min_wall_mm:.2} mm"
+        ));
+    }
+
+    let cos_limit = -(max_overhang_deg.clamp(0.0, 89.0).to_radians().cos());
+    let mut overhang_faces = 0_usize;
+    for (_, pts, _) in collect_solid_faces(brep, solid_id) {
+        if let Some(plane) = crate::ssi::Plane::from_polygon(&pts) {
+            let resting_on_bed = pts.iter().all(|p| (p.z - min_z).abs() <= tol * 10.0);
+            if !resting_on_bed && plane.normal.z < cos_limit {
+                overhang_faces += 1;
+            }
+        }
+    }
+    if overhang_faces > 0 {
+        warnings.push(format!(
+            "{overhang_faces} overhang face(s) exceed {max_overhang_deg:.0} deg"
+        ));
+    }
+
+    Ok(PrintabilityReport {
+        printable: rep.is_watertight && warnings.is_empty(),
+        watertight: rep.is_watertight,
+        min_dim_mm,
+        overhang_faces,
+        warnings,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

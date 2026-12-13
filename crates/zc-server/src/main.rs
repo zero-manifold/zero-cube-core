@@ -2,11 +2,11 @@
 
 use std::io::{self, BufRead, Write};
 use zc_algos::{
-    boolean_brep, chamfer_solid_edges, export_solid_3mf_watertight, export_solid_stl_watertight,
-    export_step, extract_closed_profiles, extrude_profile, fillet_solid_edges, import_step,
-    project_solid_hlr, revolve_profile, shell_solid, BooleanOp, ChamferParams, ExtrudeParams,
-    FilletParams, HlrView, RevolveAxis, RevolveParams, Segment2D, ShellParams, StepExportItem,
-    StlFormat,
+    boolean_brep, chamfer_solid_edges, check_solid_printability, export_solid_3mf_watertight,
+    export_solid_stl_watertight, export_step, extract_closed_profiles, extrude_profile,
+    fillet_solid_edges, import_step, project_solid_hlr, revolve_profile, shell_solid, BooleanOp,
+    ChamferParams, ExtrudeParams, FilletParams, HlrView, RevolveAxis, RevolveParams, Segment2D,
+    ShellParams, StepExportItem, StlFormat,
 };
 use zc_eval::{
     evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, generate_field_lattice_mesh,
@@ -746,6 +746,32 @@ fn dispatch(req: Request) -> Response {
                 Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
             }
         }
+        Command::CheckPrintabilityBox {
+            width,
+            height,
+            depth,
+            min_wall_mm,
+        } => {
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
+                Ok(id) => id,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            match check_solid_printability(&brep, &kernel, box_id, min_wall_mm, 45.0) {
+                Ok(rep) => Response::ok(
+                    req.id,
+                    CorePayload::Printability {
+                        printable: rep.printable,
+                        watertight: rep.watertight,
+                        min_dim_mm: rep.min_dim_mm,
+                        overhang_faces: rep.overhang_faces,
+                        warnings: rep.warnings,
+                    },
+                ),
+                Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            }
+        }
     }
 }
 
@@ -982,6 +1008,21 @@ mod tests {
             hlr_resp.outcome,
             Outcome::Ok {
                 payload: CorePayload::HlrProjection { .. }
+            }
+        ));
+
+        let dfm_resp = handle_line(
+            r#"{"id":22,"command":{"type":"check_printability_box","width":10.0,"height":10.0,"depth":10.0,"min_wall_mm":0.8}}"#,
+        );
+        assert_eq!(dfm_resp.id, 22);
+        assert!(matches!(
+            dfm_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Printability {
+                    printable: true,
+                    watertight: true,
+                    ..
+                }
             }
         ));
     }
