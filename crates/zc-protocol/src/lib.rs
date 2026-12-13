@@ -168,6 +168,40 @@ pub enum Command {
         /// Angular arc segments.
         segments: u32,
     },
+    /// Hollows a box inward by `thickness`, opening `open_face_indices` (`Ciclo 3 #3`).
+    ShellBox {
+        /// Box width along X.
+        width: f64,
+        /// Box height along Y.
+        height: f64,
+        /// Box depth along Z.
+        depth: f64,
+        /// Face indices (`0..5`) to open.
+        open_face_indices: Vec<usize>,
+        /// Positive wall thickness.
+        thickness: f64,
+    },
+    /// Generates a linear or circular pattern of a box accelerated by `Depsgraph` (`Ciclo 3 #3`).
+    PatternBox {
+        /// Box width along X.
+        width: f64,
+        /// Box height along Y.
+        height: f64,
+        /// Box depth along Z.
+        depth: f64,
+        /// `true` for circular pattern around Z; `false` for 1D/2D linear pattern.
+        circular: bool,
+        /// Primary instance count (or total count if circular).
+        count1: u32,
+        /// Spacing along X (linear) or radial X offset from origin (circular).
+        spacing1: f64,
+        /// Secondary instance count along Y (linear only).
+        count2: u32,
+        /// Spacing along Y (linear only).
+        spacing2: f64,
+        /// Total sweep angle in degrees (circular only).
+        total_angle_deg: f64,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
