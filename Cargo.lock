@@ -127,6 +127,7 @@ name = "zc-eval"
 version = "0.1.0"
 dependencies = [
  "zc-math",
+ "zc-mesh",
  "zc-protocol",
  "zc-topo",
 ]
@@ -134,6 +135,15 @@ dependencies = [
 [[package]]
 name = "zc-math"
 version = "0.1.0"
+
+[[package]]
+name = "zc-mesh"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "zc-math",
+ "zc-protocol",
+]
 
 [[package]]
 name = "zc-protocol"

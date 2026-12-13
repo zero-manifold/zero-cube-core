@@ -5,8 +5,26 @@ pub mod depsgraph;
 pub use depsgraph::{Depsgraph, FeatureOp, NodeId};
 
 use zc_math::{Point3, DEFAULT_TOLERANCE};
+use zc_mesh::MeshBody;
 use zc_protocol::{CoreError, ErrorCode, MeshData};
 use zc_topo::{Brep, FaceSurface, Kernel, SolidId, TopoError};
+
+/// Unified evaluated body representation: exact B-Rep solid or non-parametric mesh body (`F48a`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Body {
+    /// Exact topological B-Rep solid in the active [`Brep`] arena.
+    BRep(SolidId),
+    /// Triangle mesh body without face naming.
+    Mesh(MeshBody),
+}
+
+/// Tessellates any [`Body`] (`BRep` or `Mesh`) into GPU-ready [`MeshData`] (`F48a`).
+pub fn tessellate_body(brep: &Brep, body: &Body) -> Result<MeshData, CoreError> {
+    match body {
+        Body::BRep(solid_id) => tessellate_solid(brep, *solid_id),
+        Body::Mesh(mesh) => Ok(mesh.to_mesh_data()),
+    }
+}
 
 /// Builds and tessellates a box primitive into GPU-ready triangles and edge lines.
 pub fn evaluate_box(width: f64, height: f64, depth: f64) -> Result<MeshData, CoreError> {
