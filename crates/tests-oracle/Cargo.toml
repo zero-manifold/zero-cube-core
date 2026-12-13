@@ -1,0 +1,15 @@
+[package]
+name = "tests-oracle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+zc-math = { workspace = true }
+zc-topo = { workspace = true }
+
+[dev-dependencies]
+zc-algos = { path = "../zc-algos" }
+
+[lints]
+workspace = true

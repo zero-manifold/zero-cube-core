@@ -23,6 +23,41 @@ pub enum BooleanOp {
     Intersect,
 }
 
+/// Parent face lineage entry for split boolean faces: `(source_face_id, original_tag, children)`.
+pub type SplitFaceGroup = (FaceId, TopoTag, Vec<(FaceId, TopoTag)>);
+
+/// Mapping of input operand faces to output solid faces for TNP propagation (`F50`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BooleanTnpMap {
+    /// Unsplit surviving faces: `(source_face_id, result_face_id, preserved_tag)`.
+    pub survivors: Vec<(FaceId, FaceId, TopoTag)>,
+    /// Split parent faces: `(source_face_id, original_tag, [(child_face_id, split_tag), ...])`.
+    pub split_children: Vec<SplitFaceGroup>,
+    /// Input faces completely discarded by the boolean operation.
+    pub removed: Vec<(FaceId, TopoTag)>,
+}
+
+impl BooleanTnpMap {
+    /// Resolves an input `FaceId` to all resulting `FaceId`s (1 for survivor, N for split, 0 for removed).
+    pub fn resolve_face(&self, source_face: FaceId) -> Vec<FaceId> {
+        if let Some((_, res_id, _)) = self
+            .survivors
+            .iter()
+            .find(|&&(src, _, _)| src == source_face)
+        {
+            return vec![*res_id];
+        }
+        if let Some((_, _, children)) = self
+            .split_children
+            .iter()
+            .find(|&&(src, _, _)| src == source_face)
+        {
+            return children.iter().map(|&(cid, _)| cid).collect();
+        }
+        Vec::new()
+    }
+}
+
 /// Output of [`boolean_brep`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct BooleanResult {
@@ -32,6 +67,8 @@ pub struct BooleanResult {
     pub contact_points: Vec<Point3>,
     /// Trimmed SSI intersection segments between operands.
     pub contact_segments: Vec<SsiSegment>,
+    /// TNP face lineage map (`F50`).
+    pub tnp_map: BooleanTnpMap,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,9 +81,11 @@ enum PointClass {
 
 #[derive(Debug, Clone)]
 struct PolyFace {
+    source_face: FaceId,
     pts: Vec<Point3>,
     plane: Plane,
     tag: TopoTag,
+    was_split: bool,
 }
 
 /// Executes a B-Rep boolean operation (`Union`, `Cut`, `Intersect`) between `solid_a` and `solid_b` (`F48`).
@@ -108,18 +147,73 @@ pub fn boolean_brep(
     }
 
     if kept_faces.is_empty() {
+        let removed = faces_a
+            .iter()
+            .chain(faces_b.iter())
+            .map(|f| (f.source_face, f.tag))
+            .collect();
         return Ok(BooleanResult {
             solid: None,
             contact_points,
             contact_segments,
+            tnp_map: BooleanTnpMap {
+                removed,
+                ..BooleanTnpMap::default()
+            },
         });
     }
 
-    let solid_id = sew_poly_faces(brep, feature_id, &kept_faces, tol);
+    // Assign deterministic TNP tags before sewing (`F50`):
+    // unsplit survivors keep their original `TopoTag`; split fragments get `TopoRole::Split(i)`.
+    let mut count_by_source: std::collections::HashMap<FaceId, usize> =
+        std::collections::HashMap::new();
+    for f in &kept_faces {
+        *count_by_source.entry(f.source_face).or_insert(0) += 1;
+    }
+    let mut split_seq = 0u32;
+    let mut output_tags: Vec<(FaceId, TopoTag, TopoTag, bool)> =
+        Vec::with_capacity(kept_faces.len());
+    for f in &mut kept_faces {
+        let count = count_by_source.get(&f.source_face).copied().unwrap_or(0);
+        let is_split = f.was_split || count > 1;
+        let orig_tag = f.tag;
+        if is_split {
+            f.tag = TopoTag::new(feature_id, TopoRole::Split(split_seq));
+            split_seq += 1;
+        }
+        output_tags.push((f.source_face, orig_tag, f.tag, is_split));
+    }
+
+    let (solid_id, sewn_face_ids) = sew_poly_faces(brep, feature_id, &kept_faces, tol);
+    let mut tnp_map = BooleanTnpMap::default();
+    let mut split_groups: std::collections::HashMap<FaceId, (TopoTag, Vec<(FaceId, TopoTag)>)> =
+        std::collections::HashMap::new();
+    for (res_fid, (src_fid, orig_tag, final_tag, is_split)) in
+        sewn_face_ids.into_iter().zip(output_tags)
+    {
+        if is_split {
+            let entry = split_groups
+                .entry(src_fid)
+                .or_insert_with(|| (orig_tag, Vec::new()));
+            entry.1.push((res_fid, final_tag));
+        } else {
+            tnp_map.survivors.push((src_fid, res_fid, final_tag));
+        }
+    }
+    for (src_fid, (orig_tag, children)) in split_groups {
+        tnp_map.split_children.push((src_fid, orig_tag, children));
+    }
+    for f in faces_a.iter().chain(faces_b.iter()) {
+        if !count_by_source.contains_key(&f.source_face) {
+            tnp_map.removed.push((f.source_face, f.tag));
+        }
+    }
+
     Ok(BooleanResult {
         solid: Some(solid_id),
         contact_points,
         contact_segments,
+        tnp_map,
     })
 }
 
@@ -129,7 +223,13 @@ fn extract_poly_faces(brep: &Brep, solid_id: SolidId) -> Vec<PolyFace> {
         .filter_map(|(fid, pts, _)| {
             let plane = Plane::from_polygon(&pts)?;
             let tag = brep.faces[fid.index() as usize].tag;
-            Some(PolyFace { pts, plane, tag })
+            Some(PolyFace {
+                source_face: fid,
+                pts,
+                plane,
+                tag,
+                was_split: false,
+            })
         })
         .collect()
 }
@@ -153,21 +253,26 @@ fn split_faces_against(subjects: &[PolyFace], cutters: &[PolyFace], tol: f64) ->
                 continue;
             }
             let split = trim_polygon_by_plane(&face.pts, cutter.plane, tol);
+            let did_split = split.front.is_some() && split.back.is_some();
             if let Some(front) = split.front {
                 if let Some(plane) = Plane::from_polygon(&front) {
                     next_work.push(PolyFace {
+                        source_face: face.source_face,
                         pts: front,
                         plane,
                         tag: face.tag,
+                        was_split: face.was_split || did_split,
                     });
                 }
             }
             if let Some(back) = split.back {
                 if let Some(plane) = Plane::from_polygon(&back) {
                     next_work.push(PolyFace {
+                        source_face: face.source_face,
                         pts: back,
                         plane,
                         tag: face.tag,
+                        was_split: face.was_split || did_split,
                     });
                 }
             }
@@ -217,7 +322,12 @@ fn classify_face(face: &PolyFace, other_solid: &[PolyFace], tol: f64) -> PointCl
     }
 }
 
-fn sew_poly_faces(brep: &mut Brep, feature_id: u64, faces: &[PolyFace], tol: f64) -> SolidId {
+fn sew_poly_faces(
+    brep: &mut Brep,
+    feature_id: u64,
+    faces: &[PolyFace],
+    tol: f64,
+) -> (SolidId, Vec<FaceId>) {
     let mut vert_cache: Vec<(Point3, VertexId)> = Vec::new();
     let mut edge_cache: Vec<(VertexId, VertexId, EdgeId)> = Vec::new();
     let mut face_ids = Vec::with_capacity(faces.len());
@@ -238,7 +348,7 @@ fn sew_poly_faces(brep: &mut Brep, feature_id: u64, faces: &[PolyFace], tol: f64
         id
     };
 
-    for (f_idx, poly) in faces.iter().enumerate() {
+    for poly in faces.iter() {
         all_pts.extend_from_slice(&poly.pts);
         let v_ids: Vec<VertexId> = poly
             .pts
@@ -281,14 +391,14 @@ fn sew_poly_faces(brep: &mut Brep, feature_id: u64, faces: &[PolyFace], tol: f64
         brep.faces.push(Face {
             outer_loop: loop_id,
             surface: FaceSurface::Planar,
-            tag: TopoTag::new(poly.tag.feature.0, TopoRole::Side(f_idx as u32)),
+            tag: poly.tag,
         });
         face_ids.push(face_id);
     }
 
     let shell_id = ShellId::from_index(brep.shells.len() as u32);
     brep.shells.push(Shell {
-        faces: face_ids,
+        faces: face_ids.clone(),
         closed: true,
     });
 
@@ -299,5 +409,5 @@ fn sew_poly_faces(brep: &mut Brep, feature_id: u64, faces: &[PolyFace], tol: f64
         shells: vec![shell_id],
         bbox,
     });
-    solid_id
+    (solid_id, face_ids)
 }

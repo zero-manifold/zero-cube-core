@@ -7,7 +7,7 @@ pub mod revolve;
 pub mod ssi;
 pub mod sweep_loft;
 
-pub use boolean::{boolean_brep, BooleanOp, BooleanResult};
+pub use boolean::{boolean_brep, BooleanOp, BooleanResult, BooleanTnpMap};
 pub use extrude::{extrude_profile, ExtrudeParams};
 pub use profile::{extract_closed_profiles, Loop2D, Profile2D, Segment2D};
 pub use revolve::{revolve_profile, RevolveAxis, RevolveParams};
