@@ -202,6 +202,28 @@ pub enum Command {
         /// Total sweep angle in degrees (circular only).
         total_angle_deg: f64,
     },
+    /// Exports a box solid to ISO 10303-21 (STEP AP242) text (`Ciclo 3 #4`).
+    ExportStep {
+        /// Product name in the STEP assembly.
+        name: String,
+        /// Box width along X.
+        width: f64,
+        /// Box height along Y.
+        height: f64,
+        /// Box depth along Z.
+        depth: f64,
+        /// Optional material designation.
+        material: Option<String>,
+        /// Optional material density in `kg/m^3`.
+        density_kg_m3: Option<f64>,
+        /// Rigid placement offset `[x, y, z]` in mm.
+        placement: [f64; 3],
+    },
+    /// Imports ISO 10303-21 STEP text and returns the tessellated solid mesh (`Ciclo 3 #4`).
+    ImportStep {
+        /// Raw ISO 10303-21 STEP payload.
+        step_text: String,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
@@ -261,6 +283,11 @@ pub enum CorePayload {
         contact_points: usize,
         /// Number of SSI intersection segments detected.
         contact_segments: usize,
+    },
+    /// ISO 10303-21 STEP text payload (`Ciclo 3 #4`).
+    StepText {
+        /// Complete STEP AP242 file text.
+        step_text: String,
     },
 }
 

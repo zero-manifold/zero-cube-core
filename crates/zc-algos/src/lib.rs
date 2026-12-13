@@ -9,6 +9,7 @@ pub mod profile;
 pub mod revolve;
 pub mod shell;
 pub mod ssi;
+pub mod step;
 pub mod sweep_loft;
 
 pub use boolean::{boolean_brep, BooleanOp, BooleanResult};
@@ -23,6 +24,7 @@ pub use ssi::{
     intersect_planar_faces, intersect_solids_ssi, trim_polygon_by_plane, Plane, SsiSegment,
     TouchKind,
 };
+pub use step::{export_step, import_step, StepExportItem, StepImportedBody};
 pub use sweep_loft::{loft_profiles, sweep_profile};
 
 use thiserror::Error;
