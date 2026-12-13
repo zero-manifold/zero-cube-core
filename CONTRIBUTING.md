@@ -19,7 +19,7 @@
 ## 2. Reglas de código y licencia
 
 - **Licencia (`GPL-3.0-only`):** todo código aportado debe ser propio o compatible con GPLv3. Está prohibido copiar código propietario o de licencias incompatibles.
-- **Neutralidad de marcas:** no menciones nombres de software comercial o marcas de terceros en commits, PRs, código ni documentación pública.
+- **Licencia y autoría:** toda contribución debe ser original, seguir la nomenclatura del proyecto y ser compatible con `GPL-3.0`.
 - **Lints estrictos del workspace:**
   - `unsafe_code = "forbid"`
   - `unwrap_used = "deny"`, `expect_used = "deny"`, `panic = "deny"`
