@@ -153,6 +153,21 @@ pub enum Command {
         /// Angle in degrees (`45.0` for equal chamfer).
         angle_deg: f64,
     },
+    /// Applies a constant-radius fillet to selected edges of a box (`Ciclo 3 #2`).
+    FilletBox {
+        /// Box width along X.
+        width: f64,
+        /// Box height along Y.
+        height: f64,
+        /// Box depth along Z.
+        depth: f64,
+        /// Edge indices (`0..11`) to fillet.
+        edge_indices: Vec<usize>,
+        /// Blend radius.
+        radius: f64,
+        /// Angular arc segments.
+        segments: u32,
+    },
 }
 
 /// Response envelope returned by `zc-server`.

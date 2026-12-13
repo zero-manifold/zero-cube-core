@@ -3,6 +3,7 @@
 pub mod boolean;
 pub mod chamfer;
 pub mod extrude;
+pub mod fillet;
 pub mod profile;
 pub mod revolve;
 pub mod ssi;
@@ -11,6 +12,7 @@ pub mod sweep_loft;
 pub use boolean::{boolean_brep, BooleanOp, BooleanResult};
 pub use chamfer::{chamfer_solid_edges, ChamferParams};
 pub use extrude::{extrude_profile, ExtrudeParams};
+pub use fillet::{fillet_solid_edges, FilletParams};
 pub use profile::{extract_closed_profiles, Loop2D, Profile2D, Segment2D};
 pub use revolve::{revolve_profile, RevolveAxis, RevolveParams};
 pub use ssi::{
