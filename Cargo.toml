@@ -6,6 +6,7 @@ members = [
     "crates/zc-topo",
     "crates/zc-eval",
     "crates/zc-sketch",
+    "crates/zc-algos",
     "crates/zc-server",
 ]
 
