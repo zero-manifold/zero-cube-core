@@ -2,10 +2,10 @@
 
 use std::io::{self, BufRead, Write};
 use zc_algos::{
-    boolean_brep, chamfer_solid_edges, export_step, extract_closed_profiles, extrude_profile,
-    fillet_solid_edges, import_step, revolve_profile, shell_solid, BooleanOp, ChamferParams,
-    ExtrudeParams, FilletParams, RevolveAxis, RevolveParams, Segment2D, ShellParams,
-    StepExportItem,
+    boolean_brep, chamfer_solid_edges, export_solid_3mf_watertight, export_solid_stl_watertight,
+    export_step, extract_closed_profiles, extrude_profile, fillet_solid_edges, import_step,
+    revolve_profile, shell_solid, BooleanOp, ChamferParams, ExtrudeParams, FilletParams,
+    RevolveAxis, RevolveParams, Segment2D, ShellParams, StepExportItem, StlFormat,
 };
 use zc_eval::{
     evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, tessellate_solid, Depsgraph,
@@ -607,6 +607,51 @@ fn dispatch(req: Request) -> Response {
                 Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
             }
         }
+        Command::ExportMesh {
+            name,
+            width,
+            height,
+            depth,
+            format,
+        } => {
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
+                Ok(id) => id,
+                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            let fmt_lower = format.to_ascii_lowercase();
+            if fmt_lower == "3mf" {
+                match export_solid_3mf_watertight(&brep, &kernel, box_id) {
+                    Ok((bytes, rep)) => Response::ok(
+                        req.id,
+                        CorePayload::ExportedMesh {
+                            format: "3mf".to_string(),
+                            content: String::from_utf8_lossy(&bytes).into_owned(),
+                            watertight: rep.is_watertight,
+                            slivers_removed: rep.slivers_removed,
+                        },
+                    ),
+                    Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+                }
+            } else {
+                match export_solid_stl_watertight(&brep, &kernel, box_id, &name, StlFormat::Ascii) {
+                    Ok((bytes, rep)) => {
+                        let content = String::from_utf8_lossy(&bytes).into_owned();
+                        Response::ok(
+                            req.id,
+                            CorePayload::ExportedMesh {
+                                format: "stl".to_string(),
+                                content,
+                                watertight: rep.is_watertight,
+                                slivers_removed: rep.slivers_removed,
+                            },
+                        )
+                    }
+                    Err(e) => Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
+                }
+            }
+        }
     }
 }
 
@@ -795,5 +840,33 @@ mod tests {
                 }
             ));
         }
+
+        let stl_exp = handle_line(
+            r#"{"id":18,"command":{"type":"export_mesh","name":"Part1","width":10.0,"height":10.0,"depth":10.0,"format":"stl"}}"#,
+        );
+        assert_eq!(stl_exp.id, 18);
+        assert!(matches!(
+            stl_exp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::ExportedMesh {
+                    watertight: true,
+                    ..
+                }
+            }
+        ));
+
+        let mf_exp = handle_line(
+            r#"{"id":19,"command":{"type":"export_mesh","name":"Part1","width":10.0,"height":10.0,"depth":10.0,"format":"3mf"}}"#,
+        );
+        assert_eq!(mf_exp.id, 19);
+        assert!(matches!(
+            mf_exp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::ExportedMesh {
+                    watertight: true,
+                    ..
+                }
+            }
+        ));
     }
 }
