@@ -3,10 +3,12 @@
 pub mod extrude;
 pub mod profile;
 pub mod revolve;
+pub mod sweep_loft;
 
 pub use extrude::{extrude_profile, ExtrudeParams};
 pub use profile::{extract_closed_profiles, Loop2D, Profile2D, Segment2D};
 pub use revolve::{revolve_profile, RevolveAxis, RevolveParams};
+pub use sweep_loft::{loft_profiles, sweep_profile};
 
 use thiserror::Error;
 use zc_topo::TopoError;
@@ -119,6 +121,34 @@ mod tests {
                     assert_eq!(m.indices.len() % 3, 0);
                     assert!(m.positions.iter().flatten().all(|v| v.is_finite()));
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn sweep_and_loft_produce_closed_tessellated_solids() {
+        let p0_segs = rect_segments(-2.0, -2.0, 2.0, 2.0);
+        let p1_segs = rect_segments(-4.0, -4.0, 4.0, 4.0);
+        if let (Ok(p0), Ok(p1)) = (
+            extract_closed_profiles(&p0_segs, 1e-6),
+            extract_closed_profiles(&p1_segs, 1e-6),
+        ) {
+            let kernel = Kernel::default();
+            let mut sweep_brep = Brep::new();
+            let guide = [[0.0, 0.0, 0.0], [0.0, 0.0, 10.0], [5.0, 0.0, 20.0]];
+            let s_id = sweep_profile(&mut sweep_brep, &kernel, 9, &p0[0], &guide);
+            assert!(s_id.is_ok(), "sweep failed: {s_id:?}");
+            if let Ok(sid) = s_id {
+                assert!(sweep_brep.shells[0].closed);
+                assert!(tessellate_solid(&sweep_brep, sid).is_ok());
+            }
+
+            let mut loft_brep = Brep::new();
+            let l_id = loft_profiles(&mut loft_brep, &kernel, 10, &p0[0], 0.0, &p1[0], 12.0);
+            assert!(l_id.is_ok(), "loft failed: {l_id:?}");
+            if let Ok(lid) = l_id {
+                assert!(loft_brep.shells[0].closed);
+                assert!(tessellate_solid(&loft_brep, lid).is_ok());
             }
         }
     }

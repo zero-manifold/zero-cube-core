@@ -59,6 +59,26 @@ pub enum Command {
         /// Angular tessellation segments.
         segments: u32,
     },
+    /// Extrudes a closed 2D polygon loop `[ [x, y], ... ]` along Z.
+    ExtrudeProfile {
+        /// Closed 2D polygon vertices.
+        points: Vec<[f64; 2]>,
+        /// Extrusion distance (`> tolerance`).
+        distance: f64,
+        /// Extrude symmetrically about `z = 0`.
+        symmetric: bool,
+    },
+    /// Revolves a closed 2D polygon loop around the X (`axis = "x"`) or Y (`axis = "y"`) axis.
+    RevolveProfile {
+        /// Closed 2D polygon vertices.
+        points: Vec<[f64; 2]>,
+        /// `"x"` or `"y"`.
+        axis: String,
+        /// Sweep angle in radians.
+        angle_radians: f64,
+        /// Angular segments.
+        segments: u32,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
