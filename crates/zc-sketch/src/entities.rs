@@ -4,6 +4,7 @@ use std::ops::{Add, Sub};
 
 use serde::{Deserialize, Serialize};
 
+use crate::constraints::Constraint2D;
 use crate::expr::{Expr, ParamId, ParamStore};
 use crate::SketchError;
 
@@ -71,8 +72,8 @@ pub struct Sketch2D {
     pub params: ParamStore,
     /// Registered 2D entities.
     pub entities: Vec<Entity2D>,
-    /// Count of explicit constraint equations applied to this sketch.
-    pub explicit_equations: usize,
+    /// Applied geometric and dimensional constraints.
+    pub constraints: Vec<Constraint2D>,
 }
 
 impl Sketch2D {
@@ -151,6 +152,23 @@ impl Sketch2D {
         eqs
     }
 
+    /// Adds a constraint to the sketch after validating entity references.
+    pub fn add_constraint(&mut self, constraint: Constraint2D) -> Result<usize, SketchError> {
+        let _ = constraint.compile(self)?;
+        let idx = self.constraints.len();
+        self.constraints.push(constraint);
+        Ok(idx)
+    }
+
+    /// Compiles all explicit and implicit constraint equations into residual expressions.
+    pub fn all_equations(&self) -> Result<Vec<Expr>, SketchError> {
+        let mut eqs = self.implicit_equations();
+        for c in &self.constraints {
+            eqs.extend(c.compile(self)?);
+        }
+        Ok(eqs)
+    }
+
     /// Total number of scalar parameters in the sketch.
     pub fn param_count(&self) -> usize {
         self.params.len()
@@ -158,12 +176,13 @@ impl Sketch2D {
 
     /// Total equations (`explicit_equations + implicit_equations`).
     pub fn equation_count(&self) -> usize {
+        let explicit: usize = self.constraints.iter().map(|c| c.equation_count()).sum();
         let implicit = self
             .entities
             .iter()
             .filter(|e| matches!(e, Entity2D::Arc(_)))
             .count();
-        self.explicit_equations + implicit
+        explicit + implicit
     }
 
     /// Degrees of freedom (`max(0, param_count - equation_count)`).
@@ -175,6 +194,22 @@ impl Sketch2D {
     pub fn point(&self, id: EntityId) -> Result<Point2D, SketchError> {
         match self.entities.get(id.0 as usize) {
             Some(Entity2D::Point(pt)) => Ok(*pt),
+            _ => Err(SketchError::UnknownEntity(id)),
+        }
+    }
+
+    /// Returns the [`Line2D`] record for `id`.
+    pub fn line(&self, id: EntityId) -> Result<Line2D, SketchError> {
+        match self.entities.get(id.0 as usize) {
+            Some(Entity2D::Line(line)) => Ok(*line),
+            _ => Err(SketchError::UnknownEntity(id)),
+        }
+    }
+
+    /// Returns the [`Circle2D`] record for `id`.
+    pub fn circle(&self, id: EntityId) -> Result<Circle2D, SketchError> {
+        match self.entities.get(id.0 as usize) {
+            Some(Entity2D::Circle(circle)) => Ok(*circle),
             _ => Err(SketchError::UnknownEntity(id)),
         }
     }

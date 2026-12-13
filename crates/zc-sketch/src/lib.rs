@@ -1,10 +1,14 @@
 //! Symbolic 2D sketch expressions, exact automatic differentiation, 2D entities, and DOF (`F31-F33`).
 
+pub mod constraints;
 pub mod entities;
 pub mod expr;
+pub mod solver;
 
+pub use constraints::Constraint2D;
 pub use entities::{Arc2D, Circle2D, Entity2D, EntityId, Line2D, Point2D, Sketch2D};
 pub use expr::{Expr, ParamId, ParamStore};
+pub use solver::{solve_sketch, SolveStatus};
 
 use thiserror::Error;
 
@@ -104,6 +108,91 @@ mod tests {
                 assert_eq!(matrix.len(), 1);
                 assert_eq!(matrix[0].len(), 7);
             }
+        }
+    }
+
+    #[test]
+    fn solver_converges_square_and_tangent_circle() {
+        let mut sk = Sketch2D::new();
+        let p0 = sk.add_point(0.3, -0.2);
+        let p1 = sk.add_point(9.0, 1.5);
+        let p2 = sk.add_point(11.0, 9.0);
+        let p3 = sk.add_point(1.0, 12.0);
+        let c_pt = sk.add_point(15.0, 6.0);
+        assert!(p0.is_ok() && p1.is_ok() && p2.is_ok() && p3.is_ok() && c_pt.is_ok());
+        if let (Ok(p0), Ok(p1), Ok(p2), Ok(p3), Ok(c_pt)) = (p0, p1, p2, p3, c_pt) {
+            if let (Ok(l0), Ok(l1), Ok(l2), Ok(l3), Ok(circ)) = (
+                sk.add_line(p0, p1),
+                sk.add_line(p1, p2),
+                sk.add_line(p2, p3),
+                sk.add_line(p3, p0),
+                sk.add_circle(c_pt, 4.0),
+            ) {
+                let _ = sk.add_constraint(Constraint2D::FixedPoint {
+                    point: p0,
+                    x: 0.0,
+                    y: 0.0,
+                });
+                let _ = sk.add_constraint(Constraint2D::Horizontal { line: l0 });
+                let _ = sk.add_constraint(Constraint2D::Vertical { line: l1 });
+                let _ = sk.add_constraint(Constraint2D::Horizontal { line: l2 });
+                let _ = sk.add_constraint(Constraint2D::Vertical { line: l3 });
+                let _ = sk.add_constraint(Constraint2D::Distance {
+                    p1: p0,
+                    p2: p1,
+                    value: 10.0,
+                });
+                let _ = sk.add_constraint(Constraint2D::EqualLength { l1: l0, l2: l1 });
+                let _ = sk.add_constraint(Constraint2D::Radius {
+                    circle: circ,
+                    value: 5.0,
+                });
+                let _ = sk.add_constraint(Constraint2D::TangentLineCircle {
+                    line: l1,
+                    circle: circ,
+                });
+
+                let status = solve_sketch(&mut sk, 100, 1e-9);
+                assert!(
+                    matches!(status, Ok(SolveStatus::Solved { max_residual, .. }) if max_residual <= 1e-9),
+                    "unexpected status: {status:?}"
+                );
+                if let Ok(pt1) = sk.point(p1) {
+                    if let (Ok(x1), Ok(y1)) = (sk.params.get(pt1.x), sk.params.get(pt1.y)) {
+                        assert!((x1 - 10.0).abs() < 1e-7);
+                        assert!(y1.abs() < 1e-7);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn solver_detects_overconstrained_system() {
+        let mut sk = Sketch2D::new();
+        if let (Ok(p0), Ok(p1)) = (sk.add_point(0.0, 0.0), sk.add_point(5.0, 0.0)) {
+            let _ = sk.add_constraint(Constraint2D::FixedPoint {
+                point: p0,
+                x: 0.0,
+                y: 0.0,
+            });
+            let _ = sk.add_constraint(Constraint2D::Distance {
+                p1: p0,
+                p2: p1,
+                value: 10.0,
+            });
+            let _ = sk.add_constraint(Constraint2D::Distance {
+                p1: p0,
+                p2: p1,
+                value: 20.0,
+            });
+            let _ = sk.add_constraint(Constraint2D::FixedPoint {
+                point: p1,
+                x: 5.0,
+                y: 0.0,
+            });
+            let status = solve_sketch(&mut sk, 32, 1e-9);
+            assert!(matches!(status, Ok(SolveStatus::OverConstrained { .. })));
         }
     }
 }
