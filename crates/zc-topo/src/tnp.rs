@@ -1,4 +1,4 @@
-//! Semantic Topological Naming (TNP) tags inspired by `solidcraft::persistent_name`.
+//! Semantic Topological Naming (TNP) tags for parametric B-Rep entities.
 
 use core::fmt;
 
