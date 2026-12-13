@@ -14,6 +14,7 @@ Núcleo geométrico paramétrico 3D y servidor IPC *headless* escrito en **Rust 
 - **`zc-math`:** tipos matemáticos y geométricos base en `f64` sin dependencias de UI.
 - **`zc-topo`:** arena topológica B-Rep basada en índices `u32` (`ids.rs`), primitivas exactas (`make_box`, `make_cylinder`, `make_cone`, `make_sphere`), superficies analíticas (`FaceSurface`), `CancelToken` (`kernel.rs`) y base de *Topological Naming* (`tnp.rs`).
 - **`zc-eval`:** grafo de dependencias paramétrico (`depsgraph.rs`) y teselador *watertight* con normales analíticas y aristas de contorno para caras planas, cilíndricas, cónicas y esféricas.
+- **`zc-sketch`:** parámetros libres `f64`, árbol simbólico `Expr`, derivación automática exacta para matriz Jacobiana, entidades 2D (`Point2D`, `Line2D`, `Circle2D`, `Arc2D`), restricciones geométricas/dimensionales (`Coincident`, `Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Distance`, `Angle`, `Radius`, `EqualLength`, `Tangent`) y solver Levenberg-Marquardt con detección `OverConstrained`.
 - **`zc-protocol`:** contrato serializable (`serde` / `serde_json`) compartido con `zero-cube-cad` para peticiones (`Ping`, `CreateBox`, `CreateCylinder`, `CreateSphere`, `CreateCone`), respuestas y mallas teseladas.
 - **`zc-server`:** binario IPC (`stdin/stdout` JSON) listo para ejecutarse como proceso *sidecar* independiente.
 
@@ -29,6 +30,7 @@ zero-cube-core/
     ├── zc-math/          # Álgebra y utilidades geométricas base
     ├── zc-topo/          # Arena B-Rep u32, Kernel/CancelToken y TNP
     ├── zc-eval/          # Grafo de dependencias paramétrico (DAG)
+    ├── zc-sketch/        # Bocetos 2D, árbol Expr, Jacobiano exacto y DOF
     ├── zc-protocol/      # Contrato de mensajes IPC
     └── zc-server/        # Servidor Sidecar IPC (stdin/stdout JSON)
 ```

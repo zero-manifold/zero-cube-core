@@ -143,6 +143,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "zc-sketch"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror",
+ "zc-math",
+]
+
+[[package]]
 name = "zc-topo"
 version = "0.1.0"
 dependencies = [
