@@ -5,13 +5,14 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+serde = { workspace = true }
 thiserror = { workspace = true }
+zc-eval = { workspace = true }
 zc-math = { workspace = true }
 zc-mesh = { path = "../zc-mesh" }
 zc-topo = { workspace = true }
 
 [dev-dependencies]
-zc-eval = { workspace = true }
 zc-sketch = { path = "../zc-sketch" }
 
 [lints]

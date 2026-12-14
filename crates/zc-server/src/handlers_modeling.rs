@@ -1,7 +1,7 @@
 use zc_algos::{
     boolean_brep, chamfer_solid_edges, extract_closed_profiles, extrude_profile,
-    fillet_solid_edges, revolve_profile, shell_solid, BooleanOp, ChamferParams, ExtrudeParams,
-    FilletParams, RevolveAxis, RevolveParams, Segment2D, ShellParams,
+    fillet_solid_edges, revolve_profile, shell_solid, BooleanOp, CadSession, CadStep,
+    ChamferParams, ExtrudeParams, FilletParams, RevolveAxis, RevolveParams, Segment2D, ShellParams,
 };
 use zc_eval::{tessellate_solid, Depsgraph, FeatureOp};
 use zc_math::{BSplineSurface, Point3};
@@ -22,6 +22,7 @@ pub(crate) fn try_handle(req_id: u64, cmd: Command) -> Result<Response, Command>
             | Command::PatternBox { .. }
             | Command::CreateTorus { .. }
             | Command::CreateBSplinePatch { .. }
+            | Command::RunCadScript { .. }
     ) {
         return Err(cmd);
     }
@@ -30,6 +31,32 @@ pub(crate) fn try_handle(req_id: u64, cmd: Command) -> Result<Response, Command>
 
 fn handle_inner(req_id: u64, cmd: Command) -> Response {
     match cmd {
+        Command::RunCadScript { script_json } => {
+            let steps: Vec<CadStep> = match serde_json::from_str(&script_json) {
+                Ok(s) => s,
+                Err(err) => {
+                    return Response::err(
+                        req_id,
+                        ErrorCode::InvalidRequest,
+                        format!("invalid cad script json: {err}"),
+                    );
+                }
+            };
+            let mut session = CadSession::new();
+            match session.execute_steps(&steps) {
+                Ok(report) => Response::ok(
+                    req_id,
+                    CorePayload::CadReport {
+                        steps_executed: report.steps_executed,
+                        volume_mm3: report.volume_mm3,
+                        mass_g: report.mass_g,
+                        construction_points: report.construction_points,
+                        step_bytes: report.step_bytes,
+                    },
+                ),
+                Err(err) => Response::err(req_id, ErrorCode::InvalidGeometry, err.to_string()),
+            }
+        }
         Command::ExtrudeProfile {
             points,
             distance,

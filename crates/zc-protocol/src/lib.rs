@@ -309,6 +309,11 @@ pub enum Command {
         /// Tessellation grid subdivisions in `v`.
         v_samples: u32,
     },
+    /// Executes a headless sequence of parametric CAD steps (`$nanahoshi`).
+    RunCadScript {
+        /// JSON array of `zc_algos::CadStep` operations.
+        script_json: String,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
@@ -406,6 +411,19 @@ pub enum CorePayload {
         overhang_faces: usize,
         /// DFM warnings.
         warnings: Vec<String>,
+    },
+    /// Summary of a headless parametric CAD script run (`$nanahoshi`).
+    CadReport {
+        /// Number of modeling steps executed.
+        steps_executed: usize,
+        /// Net solid volume in `mm^3`.
+        volume_mm3: f64,
+        /// Computed mass in grams (`g`).
+        mass_g: f64,
+        /// Number of construction center points captured.
+        construction_points: usize,
+        /// Generated STEP AP242 byte length.
+        step_bytes: usize,
     },
 }
 
