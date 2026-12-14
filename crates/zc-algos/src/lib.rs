@@ -13,6 +13,7 @@ pub mod revolve;
 pub mod shell;
 pub mod sketch_ops;
 pub mod ssi;
+mod ssi_newton;
 pub mod ssi_surface;
 pub mod step;
 pub mod sweep_loft;

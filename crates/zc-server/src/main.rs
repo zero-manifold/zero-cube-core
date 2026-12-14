@@ -3,6 +3,7 @@
 mod active_session;
 mod handlers_io;
 mod handlers_modeling;
+mod handlers_sketch_bool;
 
 use std::io::{self, BufRead, Write};
 use zc_eval::{evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere};
