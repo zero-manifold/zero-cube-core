@@ -105,6 +105,12 @@ jobs:
           git log -n 15 --pretty=format:"- %s (%h)" >> "$GITHUB_OUTPUT"
           echo "" >> "$GITHUB_OUTPUT"
           echo "EOF" >> "$GITHUB_OUTPUT"
+      - name: Reset nightly release and tag so published_at is today
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete nightly --yes || true
+          git push origin :refs/tags/nightly || true
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: nightly
