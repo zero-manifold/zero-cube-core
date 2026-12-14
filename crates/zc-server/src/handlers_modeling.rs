@@ -25,6 +25,9 @@ pub(crate) fn try_handle(req_id: u64, cmd: Command) -> Result<Response, Command>
             | Command::CreateBSplinePatch { .. }
             | Command::RunCadScript { .. }
             | Command::IntersectSurfaces { .. }
+            | Command::ChamferActive { .. }
+            | Command::FilletActive { .. }
+            | Command::ShellActive { .. }
     ) {
         return Err(cmd);
     }
@@ -127,6 +130,22 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
                 Err(err) => Response::err(req_id, ErrorCode::InvalidGeometry, err.to_string()),
             }
         }
+        Command::ChamferActive {
+            edge_indices,
+            distance,
+            angle_deg,
+        } => {
+            crate::active_session::apply_active_chamfer(req_id, &edge_indices, distance, angle_deg)
+        }
+        Command::FilletActive {
+            edge_indices,
+            radius,
+            segments,
+        } => crate::active_session::apply_active_fillet(req_id, &edge_indices, radius, segments),
+        Command::ShellActive {
+            open_face_indices,
+            thickness,
+        } => crate::active_session::apply_active_shell(req_id, &open_face_indices, thickness),
         Command::ExtrudeProfile {
             points,
             distance,
@@ -162,7 +181,10 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
                 Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
             };
             match tessellate_solid(&brep, solid_id) {
-                Ok(mesh) => Response::ok(req_id, CorePayload::Mesh(mesh)),
+                Ok(mesh) => {
+                    crate::active_session::set_active_solid(brep, kernel, solid_id);
+                    Response::ok(req_id, CorePayload::Mesh(mesh))
+                }
                 Err(err) => Response::err(req_id, err.code, err.message),
             }
         }

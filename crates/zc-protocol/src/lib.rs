@@ -325,6 +325,31 @@ pub enum Command {
         /// Marching step size.
         step_size: f64,
     },
+    /// Chamfers edges on the active B-Rep solid in session (`Extrude -> Chamfer` chain).
+    ChamferActive {
+        /// Edge indices on the active solid.
+        edge_indices: Vec<usize>,
+        /// Chamfer distance (`> tolerance`).
+        distance: f64,
+        /// Chamfer angle in degrees (`45.0` = equal distance).
+        angle_deg: f64,
+    },
+    /// Fillets edges on the active B-Rep solid in session (`Extrude -> Fillet` chain).
+    FilletActive {
+        /// Edge indices on the active solid.
+        edge_indices: Vec<usize>,
+        /// Fillet radius (`> tolerance`).
+        radius: f64,
+        /// Arc tessellation segments.
+        segments: u32,
+    },
+    /// Shells the active B-Rep solid in session (`Extrude -> Shell` chain).
+    ShellActive {
+        /// Face indices to leave open.
+        open_face_indices: Vec<usize>,
+        /// Wall thickness (`> tolerance`).
+        thickness: f64,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
