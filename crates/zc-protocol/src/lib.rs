@@ -29,6 +29,22 @@ pub enum SketchConstraintSpec {
     Distance { p1: usize, p2: usize, value: f64 },
     /// Constrain two lines to equal length.
     EqualLength { l1: usize, l2: usize },
+    /// Make two 2D points coincident.
+    Coincident { p1: usize, p2: usize },
+    /// Force two 2D lines parallel.
+    Parallel { l1: usize, l2: usize },
+    /// Force two 2D lines perpendicular.
+    Perpendicular { l1: usize, l2: usize },
+    /// Constrain angle between two lines in radians.
+    Angle { l1: usize, l2: usize, radians: f64 },
+    /// Constrain horizontal offset `p2.x - p1.x = value`.
+    DistanceX { p1: usize, p2: usize, value: f64 },
+    /// Constrain vertical offset `p2.y - p1.y = value`.
+    DistanceY { p1: usize, p2: usize, value: f64 },
+    /// Constrain a point to lie on a line.
+    PointOnLine { point: usize, line: usize },
+    /// Constrain `p1` and `p2` symmetric about `center`.
+    SymmetricPoints { p1: usize, p2: usize, center: usize },
 }
 
 /// Supported B-Rep boolean operations over IPC (`v0.2`).

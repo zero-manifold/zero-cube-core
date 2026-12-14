@@ -381,6 +381,107 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
                         };
                         Constraint2D::EqualLength { l1: la, l2: lb }
                     }
+                    SketchConstraintSpec::Coincident { p1, p2 } => {
+                        let (Some(&pa), Some(&pb)) = (pt_ids.get(p1), pt_ids.get(p2)) else {
+                            return Response::err(
+                                req_id,
+                                ErrorCode::InvalidRequest,
+                                "constraint point index out of bounds",
+                            );
+                        };
+                        Constraint2D::Coincident { p1: pa, p2: pb }
+                    }
+                    SketchConstraintSpec::Parallel { l1, l2 } => {
+                        let (Some(&la), Some(&lb)) = (line_ids.get(l1), line_ids.get(l2)) else {
+                            return Response::err(
+                                req_id,
+                                ErrorCode::InvalidRequest,
+                                "constraint line index out of bounds",
+                            );
+                        };
+                        Constraint2D::Parallel { l1: la, l2: lb }
+                    }
+                    SketchConstraintSpec::Perpendicular { l1, l2 } => {
+                        let (Some(&la), Some(&lb)) = (line_ids.get(l1), line_ids.get(l2)) else {
+                            return Response::err(
+                                req_id,
+                                ErrorCode::InvalidRequest,
+                                "constraint line index out of bounds",
+                            );
+                        };
+                        Constraint2D::Perpendicular { l1: la, l2: lb }
+                    }
+                    SketchConstraintSpec::Angle { l1, l2, radians } => {
+                        let (Some(&la), Some(&lb)) = (line_ids.get(l1), line_ids.get(l2)) else {
+                            return Response::err(
+                                req_id,
+                                ErrorCode::InvalidRequest,
+                                "constraint line index out of bounds",
+                            );
+                        };
+                        Constraint2D::Angle {
+                            l1: la,
+                            l2: lb,
+                            radians,
+                        }
+                    }
+                    SketchConstraintSpec::DistanceX { p1, p2, value } => {
+                        let (Some(&pa), Some(&pb)) = (pt_ids.get(p1), pt_ids.get(p2)) else {
+                            return Response::err(
+                                req_id,
+                                ErrorCode::InvalidRequest,
+                                "constraint point index out of bounds",
+                            );
+                        };
+                        Constraint2D::DistanceX {
+                            p1: pa,
+                            p2: pb,
+                            value,
+                        }
+                    }
+                    SketchConstraintSpec::DistanceY { p1, p2, value } => {
+                        let (Some(&pa), Some(&pb)) = (pt_ids.get(p1), pt_ids.get(p2)) else {
+                            return Response::err(
+                                req_id,
+                                ErrorCode::InvalidRequest,
+                                "constraint point index out of bounds",
+                            );
+                        };
+                        Constraint2D::DistanceY {
+                            p1: pa,
+                            p2: pb,
+                            value,
+                        }
+                    }
+                    SketchConstraintSpec::PointOnLine { point, line } => {
+                        let (Some(&pt), Some(&ln)) = (pt_ids.get(point), line_ids.get(line)) else {
+                            return Response::err(
+                                req_id,
+                                ErrorCode::InvalidRequest,
+                                "constraint entity index out of bounds",
+                            );
+                        };
+                        Constraint2D::PointOnLine {
+                            point: pt,
+                            line: ln,
+                        }
+                    }
+                    SketchConstraintSpec::SymmetricPoints { p1, p2, center } => {
+                        let (Some(&pa), Some(&pb), Some(&pc)) =
+                            (pt_ids.get(p1), pt_ids.get(p2), pt_ids.get(center))
+                        else {
+                            return Response::err(
+                                req_id,
+                                ErrorCode::InvalidRequest,
+                                "constraint point index out of bounds",
+                            );
+                        };
+                        Constraint2D::SymmetricPoints {
+                            p1: pa,
+                            p2: pb,
+                            center: pc,
+                        }
+                    }
                 };
                 if let Err(e) = sk.add_constraint(mapped) {
                     return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string());
