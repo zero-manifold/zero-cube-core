@@ -1,9 +1,10 @@
 use zc_algos::{
-    boolean_brep, chamfer_solid_edges, circular_pattern_segments_2d, extract_closed_profiles,
-    extrude_profile, fillet_solid_edges, intersect_plane_surface, intersect_surfaces_marching,
+    boolean_brep, chamfer_corner_2d, chamfer_solid_edges, circular_pattern_segments_2d,
+    extend_segment_2d, extract_closed_profiles, extrude_profile, fillet_corner_2d,
+    fillet_solid_edges, intersect_plane_surface, intersect_surfaces_marching,
     linear_pattern_segments_2d, mirror_segments_2d, offset_polygon_2d, revolve_profile,
-    shell_solid, BooleanOp, BoundedSurface, CadSession, CadStep, ChamferParams, ExtrudeParams,
-    FilletParams, Plane, RevolveAxis, RevolveParams, Segment2D, ShellParams,
+    shell_solid, trim_segment_2d, BooleanOp, BoundedSurface, CadSession, CadStep, ChamferParams,
+    ExtrudeParams, FilletParams, Plane, RevolveAxis, RevolveParams, Segment2D, ShellParams,
 };
 use zc_eval::{tessellate_solid, Depsgraph, FeatureOp};
 use zc_math::{BSplineSurface, Point3, Vec3};
@@ -175,6 +176,69 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
                 "mirror" => mirror_segments_2d(&segs, vec_a, vec_b),
                 "linear_pattern" => linear_pattern_segments_2d(&segs, vec_a[0], vec_a[1], count),
                 "circular_pattern" => circular_pattern_segments_2d(&segs, vec_a, count, param),
+                "trim" => {
+                    let Some((&target, cutters)) = segs.split_first() else {
+                        return Response::err(
+                            req_id,
+                            ErrorCode::InvalidRequest,
+                            "trim requires at least one target segment",
+                        );
+                    };
+                    match trim_segment_2d(target, cutters, vec_a) {
+                        Ok(o) => o,
+                        Err(e) => {
+                            return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string())
+                        }
+                    }
+                }
+                "extend" => {
+                    let Some((&target, boundaries)) = segs.split_first() else {
+                        return Response::err(
+                            req_id,
+                            ErrorCode::InvalidRequest,
+                            "extend requires at least one target segment",
+                        );
+                    };
+                    let from_end = count != 0;
+                    let reach = if param > 0.0 { param } else { 50.0 };
+                    match extend_segment_2d(target, boundaries, from_end, reach) {
+                        Ok(o) => vec![o],
+                        Err(e) => {
+                            return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string())
+                        }
+                    }
+                }
+                "fillet_2d" => {
+                    if segs.len() < 2 {
+                        return Response::err(
+                            req_id,
+                            ErrorCode::InvalidRequest,
+                            "fillet_2d requires two segments",
+                        );
+                    }
+                    let samples = if count >= 4 { count } else { 12 };
+                    match fillet_corner_2d(segs[0], segs[1], param, samples) {
+                        Ok(o) => o,
+                        Err(e) => {
+                            return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string())
+                        }
+                    }
+                }
+                "chamfer_2d" => {
+                    if segs.len() < 2 {
+                        return Response::err(
+                            req_id,
+                            ErrorCode::InvalidRequest,
+                            "chamfer_2d requires two segments",
+                        );
+                    }
+                    match chamfer_corner_2d(segs[0], segs[1], param) {
+                        Ok(o) => o,
+                        Err(e) => {
+                            return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string())
+                        }
+                    }
+                }
                 _ => {
                     return Response::err(
                         req_id,
