@@ -1,5 +1,6 @@
 //! Sidecar IPC server for `zero-cube-core` communicating over newline-delimited JSON.
 
+mod active_session;
 mod handlers_io;
 mod handlers_modeling;
 
@@ -73,7 +74,10 @@ fn dispatch(req: Request) -> Response {
             height,
             depth,
         } => match evaluate_box(width, height, depth) {
-            Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+            Ok(mesh) => {
+                active_session::set_active_box(width, height, depth);
+                Response::ok(req.id, CorePayload::Mesh(mesh))
+            }
             Err(err) => Response::err(req.id, err.code, err.message),
         },
         Command::CreateCylinder {
@@ -170,6 +174,28 @@ mod tests {
             }
         ));
 
+        let ext_resp = handle_line(
+            r#"{"id":6,"command":{"type":"extrude_profile","points":[[0,0],[30,0],[30,20],[0,20]],"distance":10.0,"symmetric":false}}"#,
+        );
+        assert!(matches!(
+            ext_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+        let ch_resp = handle_line(
+            r#"{"id":7,"command":{"type":"chamfer_active","edge_indices":[0],"distance":2.0,"angle_deg":45.0}}"#,
+        );
+        assert!(
+            matches!(
+                ch_resp.outcome,
+                Outcome::Ok {
+                    payload: CorePayload::Mesh(_)
+                }
+            ),
+            "ch_resp={ch_resp:?}"
+        );
+
         let sphere_resp = handle_line(
             r#"{"id":4,"command":{"type":"create_sphere","radius":5.0,"rings":12,"sectors":24}}"#,
         );
@@ -247,12 +273,15 @@ mod tests {
             r#"{"id":12,"command":{"type":"chamfer_box","width":20.0,"height":20.0,"depth":20.0,"edge_indices":[0],"distance":2.0,"angle_deg":45.0}}"#,
         );
         assert_eq!(ch_resp.id, 12);
-        assert!(matches!(
-            ch_resp.outcome,
-            Outcome::Ok {
-                payload: CorePayload::Mesh(_)
-            }
-        ));
+        assert!(
+            matches!(
+                ch_resp.outcome,
+                Outcome::Ok {
+                    payload: CorePayload::Mesh(_)
+                }
+            ),
+            "ch_resp={ch_resp:?}"
+        );
 
         let fil_resp = handle_line(
             r#"{"id":13,"command":{"type":"fillet_box","width":20.0,"height":20.0,"depth":20.0,"edge_indices":[0],"radius":2.0,"segments":8}}"#,
