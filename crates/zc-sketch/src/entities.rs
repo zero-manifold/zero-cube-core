@@ -72,6 +72,9 @@ pub struct Sketch2D {
     pub params: ParamStore,
     /// Registered 2D entities.
     pub entities: Vec<Entity2D>,
+    /// Per-entity construction geometry flag (`true` = construction/reference only).
+    #[serde(default)]
+    pub construction_flags: Vec<bool>,
     /// Applied geometric and dimensional constraints.
     pub constraints: Vec<Constraint2D>,
 }
@@ -80,6 +83,24 @@ impl Sketch2D {
     /// Creates an empty 2D sketch.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Marks an entity as construction/reference geometry (`true`) or solid profile (`false`).
+    pub fn set_construction(&mut self, id: EntityId, construction: bool) {
+        if self.construction_flags.len() < self.entities.len() {
+            self.construction_flags.resize(self.entities.len(), false);
+        }
+        if let Some(flag) = self.construction_flags.get_mut(id.0 as usize) {
+            *flag = construction;
+        }
+    }
+
+    /// Returns `true` if `id` is marked as construction geometry.
+    pub fn is_construction(&self, id: EntityId) -> bool {
+        self.construction_flags
+            .get(id.0 as usize)
+            .copied()
+            .unwrap_or(false)
     }
 
     /// Adds a free 2D point at `(x, y)` (+2 DOF).

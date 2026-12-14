@@ -85,6 +85,9 @@ mod tests {
         assert!(p1.is_ok() && p2.is_ok() && p3.is_ok());
 
         if let (Ok(p1), Ok(p2), Ok(p3)) = (p1, p2, p3) {
+            assert!(!sk.is_construction(p1));
+            sk.set_construction(p1, true);
+            assert!(sk.is_construction(p1));
             assert_eq!(sk.param_count(), 6);
             assert_eq!(sk.dof(), 6);
 
@@ -193,6 +196,52 @@ mod tests {
             });
             let status = solve_sketch(&mut sk, 32, 1e-9);
             assert!(matches!(status, Ok(SolveStatus::OverConstrained { .. })));
+        }
+    }
+
+    #[test]
+    fn new_constraints_distance_xy_point_on_line_and_symmetric_converge() {
+        let mut sk = Sketch2D::new();
+        if let (Ok(p0), Ok(p1), Ok(p2), Ok(p3)) = (
+            sk.add_point(0.0, 0.0),
+            sk.add_point(4.0, 1.0),
+            sk.add_point(-3.0, -1.0),
+            sk.add_point(2.0, 2.0),
+        ) {
+            let _ = sk.add_constraint(Constraint2D::FixedPoint {
+                point: p0,
+                x: 0.0,
+                y: 0.0,
+            });
+            let _ = sk.add_constraint(Constraint2D::DistanceX {
+                p1: p0,
+                p2: p1,
+                value: 10.0,
+            });
+            let _ = sk.add_constraint(Constraint2D::DistanceY {
+                p1: p0,
+                p2: p1,
+                value: 4.0,
+            });
+            let _ = sk.add_constraint(Constraint2D::SymmetricPoints { p1, p2, center: p0 });
+            if let Ok(line) = sk.add_line(p0, p1) {
+                let _ = sk.add_constraint(Constraint2D::PointOnLine { point: p3, line });
+                let _ = sk.add_constraint(Constraint2D::DistanceX {
+                    p1: p0,
+                    p2: p3,
+                    value: 5.0,
+                });
+            }
+            let status = solve_sketch(&mut sk, 80, 1e-9);
+            assert!(
+                matches!(status, Ok(SolveStatus::Solved { max_residual, .. }) if max_residual <= 1e-8),
+                "unexpected status: {status:?}"
+            );
+            if let (Ok(pt2), Ok(pt3)) = (sk.point(p2), sk.point(p3)) {
+                assert!((sk.params.get(pt2.x).unwrap_or(0.0) + 10.0).abs() < 1e-7);
+                assert!((sk.params.get(pt2.y).unwrap_or(0.0) + 4.0).abs() < 1e-7);
+                assert!((sk.params.get(pt3.y).unwrap_or(0.0) - 2.0).abs() < 1e-7);
+            }
         }
     }
 }

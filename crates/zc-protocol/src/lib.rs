@@ -29,6 +29,22 @@ pub enum SketchConstraintSpec {
     Distance { p1: usize, p2: usize, value: f64 },
     /// Constrain two lines to equal length.
     EqualLength { l1: usize, l2: usize },
+    /// Make two 2D points coincident.
+    Coincident { p1: usize, p2: usize },
+    /// Force two 2D lines parallel.
+    Parallel { l1: usize, l2: usize },
+    /// Force two 2D lines perpendicular.
+    Perpendicular { l1: usize, l2: usize },
+    /// Constrain angle between two lines in radians.
+    Angle { l1: usize, l2: usize, radians: f64 },
+    /// Constrain horizontal offset `p2.x - p1.x = value`.
+    DistanceX { p1: usize, p2: usize, value: f64 },
+    /// Constrain vertical offset `p2.y - p1.y = value`.
+    DistanceY { p1: usize, p2: usize, value: f64 },
+    /// Constrain a point to lie on a line.
+    PointOnLine { point: usize, line: usize },
+    /// Constrain `p1` and `p2` symmetric about `center`.
+    SymmetricPoints { p1: usize, p2: usize, center: usize },
 }
 
 /// Supported B-Rep boolean operations over IPC (`v0.2`).
@@ -350,6 +366,21 @@ pub enum Command {
         /// Wall thickness (`> tolerance`).
         thickness: f64,
     },
+    /// Executes a 2D sketch transform/pattern (`"offset"`, `"mirror"`, `"linear_pattern"`, `"circular_pattern"`).
+    SketchOp2D {
+        /// Operation kind.
+        op: String,
+        /// Input 2D segments `[x0, y0, x1, y1]`.
+        segments: Vec<[f64; 4]>,
+        /// Scalar parameter (offset distance or total angle radians).
+        param: f64,
+        /// Vector parameter (`[dx, dy]` or axis origin `[ox, oy]`).
+        vec_a: [f64; 2],
+        /// Secondary vector parameter (mirror axis dir `[ux, uy]` or pattern center).
+        vec_b: [f64; 2],
+        /// Pattern instance count.
+        count: usize,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
@@ -470,6 +501,11 @@ pub enum CorePayload {
         curves: Vec<Vec<[f64; 3]>>,
         /// Maximum 3D Newton-Raphson residual.
         max_residual: f64,
+    },
+    /// Transformed/patterned 2D sketch segments (`[x0, y0, x1, y1]`).
+    SketchSegments {
+        /// Output 2D segments.
+        segments: Vec<[f64; 4]>,
     },
 }
 
