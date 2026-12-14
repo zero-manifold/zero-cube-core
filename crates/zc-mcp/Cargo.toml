@@ -12,5 +12,8 @@ zc-eval = { workspace = true }
 zc-protocol = { workspace = true }
 zc-topo = { workspace = true }
 
+[dev-dependencies]
+zc-mesh = { workspace = true }
+
 [lints]
 workspace = true
