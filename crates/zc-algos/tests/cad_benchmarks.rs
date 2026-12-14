@@ -5,6 +5,11 @@ use zc_algos::{CadSession, CadStep};
 
 #[test]
 fn forge_exercise_01_flange_plate_countersunk_matches_analytical_volume_and_mass() {
+    let step_path = std::env::temp_dir().join("nanahoshi_ex01.step");
+    let stl_path = std::env::temp_dir().join("nanahoshi_ex01.stl");
+    let step_str = step_path.to_string_lossy().to_string();
+    let stl_str = stl_path.to_string_lossy().to_string();
+
     let steps = vec![
         CadStep::NewSketch {
             plane: "xy".to_string(),
@@ -49,6 +54,12 @@ fn forge_exercise_01_flange_plate_countersunk_matches_analytical_volume_and_mass
         CadStep::ComputeMass {
             density_g_cm3: 2.70,
         },
+        CadStep::ExportStep {
+            path: step_str.clone(),
+        },
+        CadStep::ExportStl {
+            path: stl_str.clone(),
+        },
     ];
 
     let mut session = CadSession::new();
@@ -56,7 +67,12 @@ fn forge_exercise_01_flange_plate_countersunk_matches_analytical_volume_and_mass
     assert!(res.is_ok(), "exercise 01 failed: {res:?}");
     let Ok(report) = res else { return };
 
-    assert_eq!(report.steps_executed, 11);
+    assert_eq!(report.steps_executed, 13);
+    assert_eq!(report.exported_files.len(), 2);
+    assert!(step_path.exists());
+    assert!(stl_path.exists());
+    let _ = std::fs::remove_file(&step_path);
+    let _ = std::fs::remove_file(&stl_path);
     assert_eq!(report.construction_points, 4);
     assert!(report.step_bytes > 100);
 

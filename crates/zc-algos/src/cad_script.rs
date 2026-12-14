@@ -7,8 +7,8 @@ use zc_eval::tessellate_solid;
 use zc_topo::{Brep, Kernel, SolidId};
 
 use crate::{
-    export_step, extract_closed_profiles, extrude_profile, AlgosError, ExtrudeParams, Segment2D,
-    StepExportItem,
+    export_solid_stl_watertight, export_step, extract_closed_profiles, extrude_profile, AlgosError,
+    ExtrudeParams, Segment2D, StepExportItem, StlFormat,
 };
 
 /// Single parametric CAD command executed in a headless [`CadSession`].
@@ -56,6 +56,10 @@ pub enum CadStep {
     },
     /// Computes volume, mass (for `density_g_cm3`), and STEP export readiness.
     ComputeMass { density_g_cm3: f64 },
+    /// Exports the active B-Rep solid to an ISO 10303-21 STEP file at `path`.
+    ExportStep { path: String },
+    /// Exports the active B-Rep solid to a watertight ASCII STL file at `path`.
+    ExportStl { path: String },
 }
 
 /// Summary report produced by a headless [`CadSession`] run.
@@ -71,6 +75,8 @@ pub struct CadRunReport {
     pub construction_points: usize,
     /// Validated STEP AP242 payload length in bytes.
     pub step_bytes: usize,
+    /// Paths of STEP/STL files written during this session.
+    pub exported_files: Vec<String>,
 }
 
 /// Stateful headless CAD session mirroring interactive modeling commands.
@@ -88,6 +94,7 @@ pub struct CadSession {
     subtracted_volume_mm3: f64,
     last_density: f64,
     steps_executed: usize,
+    exported_files: Vec<String>,
 }
 
 impl CadSession {
@@ -254,6 +261,38 @@ impl CadSession {
                 }
                 self.last_density = *density_g_cm3;
             }
+            CadStep::ExportStep { path } => {
+                let Some(solid_id) = self.solid_id else {
+                    return Err(AlgosError::InvalidParameter("no solid created in session"));
+                };
+                let step_text = export_step(
+                    &self.brep,
+                    &self.kernel,
+                    &[StepExportItem {
+                        name: "NanahoshiModel".to_string(),
+                        solid_id,
+                        material: Some("Aluminum 6061".to_string()),
+                        density_kg_m3: Some(self.last_density * 1000.0),
+                        placement: [0.0, 0.0, 0.0],
+                    }],
+                )?;
+                write_export_file(path, step_text.as_bytes())?;
+                self.exported_files.push(path.clone());
+            }
+            CadStep::ExportStl { path } => {
+                let Some(solid_id) = self.solid_id else {
+                    return Err(AlgosError::InvalidParameter("no solid created in session"));
+                };
+                let (bytes, _report) = export_solid_stl_watertight(
+                    &self.brep,
+                    &self.kernel,
+                    solid_id,
+                    "NanahoshiModel",
+                    StlFormat::Ascii,
+                )?;
+                write_export_file(path, &bytes)?;
+                self.exported_files.push(path.clone());
+            }
         }
         self.steps_executed += 1;
         Ok(())
@@ -339,6 +378,19 @@ impl CadSession {
             mass_g,
             construction_points: self.construction_points.len(),
             step_bytes: step_text.len(),
+            exported_files: self.exported_files.clone(),
         })
     }
+}
+
+fn write_export_file(path: &str, bytes: &[u8]) -> Result<(), AlgosError> {
+    let p = std::path::Path::new(path);
+    if let Some(parent) = p.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|_| AlgosError::InvalidParameter("failed to create export directory"))?;
+        }
+    }
+    std::fs::write(p, bytes)
+        .map_err(|_| AlgosError::InvalidParameter("failed to write export file"))
 }

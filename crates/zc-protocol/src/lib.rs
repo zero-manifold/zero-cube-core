@@ -424,6 +424,9 @@ pub enum CorePayload {
         construction_points: usize,
         /// Generated STEP AP242 byte length.
         step_bytes: usize,
+        /// Paths of STEP/STL files written during the script run.
+        #[serde(default)]
+        exported_files: Vec<String>,
     },
 }
 
