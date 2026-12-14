@@ -1,5 +1,9 @@
 //! Core geometric math primitives (`f64`) for `zero-cube-core`.
 
+pub mod bspline_surface;
+
+pub use bspline_surface::BSplineSurface;
+
 /// Default relative/linear geometric tolerance.
 pub const DEFAULT_TOLERANCE: f64 = 1e-9;
 

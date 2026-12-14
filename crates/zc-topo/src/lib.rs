@@ -9,7 +9,7 @@ pub use kernel::{CancelToken, Kernel, Tolerances};
 pub use tnp::{FeatureId, TopoRole, TopoTag};
 
 use thiserror::Error;
-use zc_math::{BBox3, Point3};
+use zc_math::{BBox3, BSplineSurface, Point3};
 
 /// Errors produced during B-Rep construction or validation.
 #[derive(Debug, Clone, Error, PartialEq)]
@@ -103,6 +103,26 @@ pub enum FaceSurface {
         /// Longitude sectors.
         sectors: u32,
     },
+    /// Toroidal surface centered at `(0, 0, 0)` with Z axis of revolution.
+    Toroidal {
+        /// Major radius (center of torus to center of tube).
+        major_radius: f64,
+        /// Minor radius (tube radius).
+        minor_radius: f64,
+        /// Tube poloidal rings (`v` direction).
+        rings: u32,
+        /// Toroidal sectors (`u` direction).
+        sectors: u32,
+    },
+    /// Tensor-product B-Spline surface patch stored in `Brep::bspline_surfaces`.
+    BSplinePatch {
+        /// Index into `Brep::bspline_surfaces`.
+        surface_idx: u32,
+        /// Tessellation grid subdivisions in `u`.
+        u_samples: u32,
+        /// Tessellation grid subdivisions in `v`.
+        v_samples: u32,
+    },
 }
 
 /// Topological face bounded by an outer [`Loop`].
@@ -149,6 +169,8 @@ pub struct Brep {
     pub shells: Vec<Shell>,
     /// Solids arena.
     pub solids: Vec<Solid>,
+    /// B-Spline surfaces arena referenced by [`FaceSurface::BSplinePatch`].
+    pub bspline_surfaces: Vec<BSplineSurface>,
 }
 
 impl Brep {

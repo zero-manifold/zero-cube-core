@@ -148,6 +148,28 @@ mod tests {
             }
         ));
 
+        let torus_resp = handle_line(
+            r#"{"id":4,"command":{"type":"create_torus","major_radius":10.0,"minor_radius":3.0,"rings":24,"sectors":36}}"#,
+        );
+        assert_eq!(torus_resp.id, 4);
+        assert!(matches!(
+            torus_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let bsp_resp = handle_line(
+            r#"{"id":5,"command":{"type":"create_bspline_patch","degree_u":1,"degree_v":1,"knots_u":[0.0,0.0,1.0,1.0],"knots_v":[0.0,0.0,1.0,1.0],"control_points":[[[0.0,0.0,0.0],[0.0,5.0,0.0]],[[5.0,0.0,0.0],[5.0,5.0,2.0]]],"u_samples":8,"v_samples":8}}"#,
+        );
+        assert_eq!(bsp_resp.id, 5);
+        assert!(matches!(
+            bsp_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
         let sphere_resp = handle_line(
             r#"{"id":4,"command":{"type":"create_sphere","radius":5.0,"rings":12,"sectors":24}}"#,
         );
