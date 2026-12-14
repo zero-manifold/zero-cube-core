@@ -52,6 +52,7 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
                         mass_g: report.mass_g,
                         construction_points: report.construction_points,
                         step_bytes: report.step_bytes,
+                        exported_files: report.exported_files,
                     },
                 ),
                 Err(err) => Response::err(req_id, ErrorCode::InvalidGeometry, err.to_string()),
