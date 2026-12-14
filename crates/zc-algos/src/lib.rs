@@ -1,6 +1,7 @@
 //! 3D modeling algorithms (`F41-F48`): closed profile detection, `Extrude`, `Revolve`, `Sweep`, `Loft`, `SSI`, and B-Rep Booleans.
 
 pub mod boolean;
+pub mod cad_script;
 pub mod chamfer;
 pub mod extrude;
 pub mod fillet;
@@ -15,6 +16,7 @@ pub mod step;
 pub mod sweep_loft;
 
 pub use boolean::{boolean_brep, BooleanOp, BooleanResult};
+pub use cad_script::{CadRunReport, CadSession, CadStep};
 pub use chamfer::{chamfer_solid_edges, ChamferParams};
 pub use extrude::{extrude_profile, ExtrudeParams};
 pub use fillet::{fillet_solid_edges, FilletParams};
