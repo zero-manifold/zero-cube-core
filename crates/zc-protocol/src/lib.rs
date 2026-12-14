@@ -366,6 +366,21 @@ pub enum Command {
         /// Wall thickness (`> tolerance`).
         thickness: f64,
     },
+    /// Executes a 2D sketch transform/pattern (`"offset"`, `"mirror"`, `"linear_pattern"`, `"circular_pattern"`).
+    SketchOp2D {
+        /// Operation kind.
+        op: String,
+        /// Input 2D segments `[x0, y0, x1, y1]`.
+        segments: Vec<[f64; 4]>,
+        /// Scalar parameter (offset distance or total angle radians).
+        param: f64,
+        /// Vector parameter (`[dx, dy]` or axis origin `[ox, oy]`).
+        vec_a: [f64; 2],
+        /// Secondary vector parameter (mirror axis dir `[ux, uy]` or pattern center).
+        vec_b: [f64; 2],
+        /// Pattern instance count.
+        count: usize,
+    },
 }
 
 /// Response envelope returned by `zc-server`.
@@ -486,6 +501,11 @@ pub enum CorePayload {
         curves: Vec<Vec<[f64; 3]>>,
         /// Maximum 3D Newton-Raphson residual.
         max_residual: f64,
+    },
+    /// Transformed/patterned 2D sketch segments (`[x0, y0, x1, y1]`).
+    SketchSegments {
+        /// Output 2D segments.
+        segments: Vec<[f64; 4]>,
     },
 }
 

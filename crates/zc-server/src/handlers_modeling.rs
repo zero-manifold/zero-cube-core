@@ -1,6 +1,7 @@
 use zc_algos::{
-    boolean_brep, chamfer_solid_edges, extract_closed_profiles, extrude_profile,
-    fillet_solid_edges, intersect_plane_surface, intersect_surfaces_marching, revolve_profile,
+    boolean_brep, chamfer_solid_edges, circular_pattern_segments_2d, extract_closed_profiles,
+    extrude_profile, fillet_solid_edges, intersect_plane_surface, intersect_surfaces_marching,
+    linear_pattern_segments_2d, mirror_segments_2d, offset_polygon_2d, revolve_profile,
     shell_solid, BooleanOp, BoundedSurface, CadSession, CadStep, ChamferParams, ExtrudeParams,
     FilletParams, Plane, RevolveAxis, RevolveParams, Segment2D, ShellParams,
 };
@@ -28,6 +29,7 @@ pub(crate) fn try_handle(req_id: u64, cmd: Command) -> Result<Response, Command>
             | Command::ChamferActive { .. }
             | Command::FilletActive { .. }
             | Command::ShellActive { .. }
+            | Command::SketchOp2D { .. }
     ) {
         return Err(cmd);
     }
@@ -146,6 +148,47 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
             open_face_indices,
             thickness,
         } => crate::active_session::apply_active_shell(req_id, &open_face_indices, thickness),
+        Command::SketchOp2D {
+            op,
+            segments,
+            param,
+            vec_a,
+            vec_b,
+            count,
+        } => {
+            let segs: Vec<Segment2D> = segments
+                .iter()
+                .map(|&[x0, y0, x1, y1]| Segment2D::new([x0, y0], [x1, y1]))
+                .collect();
+            let out: Vec<Segment2D> = match op.as_str() {
+                "offset" => {
+                    let pts: Vec<[f64; 2]> = segs.iter().map(|s| s.start).collect();
+                    match offset_polygon_2d(&pts, param) {
+                        Ok(o) => (0..o.len())
+                            .map(|i| Segment2D::new(o[i], o[(i + 1) % o.len()]))
+                            .collect(),
+                        Err(e) => {
+                            return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string())
+                        }
+                    }
+                }
+                "mirror" => mirror_segments_2d(&segs, vec_a, vec_b),
+                "linear_pattern" => linear_pattern_segments_2d(&segs, vec_a[0], vec_a[1], count),
+                "circular_pattern" => circular_pattern_segments_2d(&segs, vec_a, count, param),
+                _ => {
+                    return Response::err(
+                        req_id,
+                        ErrorCode::InvalidRequest,
+                        format!("unknown sketch_op_2d: {op}"),
+                    )
+                }
+            };
+            let packed = out
+                .into_iter()
+                .map(|s| [s.start[0], s.start[1], s.end[0], s.end[1]])
+                .collect();
+            Response::ok(req_id, CorePayload::SketchSegments { segments: packed })
+        }
         Command::ExtrudeProfile {
             points,
             distance,
