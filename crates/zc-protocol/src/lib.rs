@@ -309,10 +309,21 @@ pub enum Command {
         /// Tessellation grid subdivisions in `v`.
         v_samples: u32,
     },
-    /// Executes a headless sequence of parametric CAD steps (`$nanahoshi`).
+    /// Executes a headless sequence of parametric CAD steps.
     RunCadScript {
         /// JSON array of `zc_algos::CadStep` operations.
         script_json: String,
+    },
+    /// Intersects two analytical surfaces (`Cylinder` vs `Sphere` or `Plane`) via SSI marching (`K02`).
+    IntersectSurfaces {
+        /// Primary cylinder radius (`> 0`).
+        radius_a: f64,
+        /// Secondary sphere radius (`<= 0` uses horizontal plane at `z_offset`).
+        radius_b: f64,
+        /// Plane Z offset when `radius_b <= 0`.
+        z_offset: f64,
+        /// Marching step size.
+        step_size: f64,
     },
 }
 
@@ -412,7 +423,7 @@ pub enum CorePayload {
         /// DFM warnings.
         warnings: Vec<String>,
     },
-    /// Summary of a headless parametric CAD script run (`$nanahoshi`).
+    /// Summary of a headless parametric CAD script run.
     CadReport {
         /// Number of modeling steps executed.
         steps_executed: usize,
@@ -427,6 +438,13 @@ pub enum CorePayload {
         /// Paths of STEP/STL files written during the script run.
         #[serde(default)]
         exported_files: Vec<String>,
+    },
+    /// Surface-surface intersection curves (`K02`).
+    SsiCurves {
+        /// Polylines of 3D intersection points.
+        curves: Vec<Vec<[f64; 3]>>,
+        /// Maximum 3D Newton-Raphson residual.
+        max_residual: f64,
     },
 }
 

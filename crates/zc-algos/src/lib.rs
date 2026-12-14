@@ -12,6 +12,7 @@ pub mod profile;
 pub mod revolve;
 pub mod shell;
 pub mod ssi;
+pub mod ssi_surface;
 pub mod step;
 pub mod sweep_loft;
 
@@ -32,6 +33,10 @@ pub use shell::{shell_solid, ShellParams};
 pub use ssi::{
     intersect_planar_faces, intersect_solids_ssi, trim_polygon_by_plane, Plane, SsiSegment,
     TouchKind,
+};
+pub use ssi_surface::{
+    intersect_plane_circle, intersect_plane_parametric_curve, intersect_plane_surface,
+    intersect_surfaces_marching, BoundedSurface, SsiCurve3D, SsiSurfaceResult,
 };
 pub use step::{export_step, import_step, StepExportItem, StepImportedBody};
 pub use sweep_loft::{loft_profiles, sweep_profile};

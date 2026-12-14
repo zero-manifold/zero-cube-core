@@ -269,7 +269,7 @@ impl CadSession {
                     &self.brep,
                     &self.kernel,
                     &[StepExportItem {
-                        name: "NanahoshiModel".to_string(),
+                        name: "CadModel".to_string(),
                         solid_id,
                         material: Some("Aluminum 6061".to_string()),
                         density_kg_m3: Some(self.last_density * 1000.0),
@@ -287,7 +287,7 @@ impl CadSession {
                     &self.brep,
                     &self.kernel,
                     solid_id,
-                    "NanahoshiModel",
+                    "CadModel",
                     StlFormat::Ascii,
                 )?;
                 write_export_file(path, &bytes)?;
@@ -364,7 +364,7 @@ impl CadSession {
             &self.brep,
             &self.kernel,
             &[StepExportItem {
-                name: "NanahoshiModel".to_string(),
+                name: "CadModel".to_string(),
                 solid_id,
                 material: Some("Aluminum 6061".to_string()),
                 density_kg_m3: Some(self.last_density * 1000.0),

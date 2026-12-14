@@ -1,13 +1,14 @@
 use zc_algos::{
     boolean_brep, chamfer_solid_edges, extract_closed_profiles, extrude_profile,
-    fillet_solid_edges, revolve_profile, shell_solid, BooleanOp, CadSession, CadStep,
-    ChamferParams, ExtrudeParams, FilletParams, RevolveAxis, RevolveParams, Segment2D, ShellParams,
+    fillet_solid_edges, intersect_plane_surface, intersect_surfaces_marching, revolve_profile,
+    shell_solid, BooleanOp, BoundedSurface, CadSession, CadStep, ChamferParams, ExtrudeParams,
+    FilletParams, Plane, RevolveAxis, RevolveParams, Segment2D, ShellParams,
 };
 use zc_eval::{tessellate_solid, Depsgraph, FeatureOp};
-use zc_math::{BSplineSurface, Point3};
+use zc_math::{BSplineSurface, Point3, Vec3};
 use zc_protocol::{BooleanOpKind, Command, CorePayload, ErrorCode, Response, SketchConstraintSpec};
 use zc_sketch::{solve_sketch, Constraint2D, Sketch2D, SolveStatus};
-use zc_topo::{Brep, Kernel};
+use zc_topo::{Brep, FaceSurface, Kernel};
 
 pub(crate) fn try_handle(req_id: u64, cmd: Command) -> Result<Response, Command> {
     if !matches!(
@@ -23,6 +24,7 @@ pub(crate) fn try_handle(req_id: u64, cmd: Command) -> Result<Response, Command>
             | Command::CreateTorus { .. }
             | Command::CreateBSplinePatch { .. }
             | Command::RunCadScript { .. }
+            | Command::IntersectSurfaces { .. }
     ) {
         return Err(cmd);
     }
@@ -31,6 +33,73 @@ pub(crate) fn try_handle(req_id: u64, cmd: Command) -> Result<Response, Command>
 
 fn handle_inner(req_id: u64, cmd: Command) -> Response {
     match cmd {
+        Command::IntersectSurfaces {
+            radius_a,
+            radius_b,
+            z_offset,
+            step_size,
+        } => {
+            if !radius_a.is_finite()
+                || radius_a <= 0.0
+                || !step_size.is_finite()
+                || step_size <= 0.0
+            {
+                return Response::err(
+                    req_id,
+                    ErrorCode::InvalidGeometry,
+                    "intersect_surfaces requires finite positive radius_a and step_size",
+                );
+            }
+            let brep = Brep::new();
+            let extent = radius_b.abs().max(radius_a) * 1.5;
+            let Some(cyl) = BoundedSurface::from_face_surface(
+                &brep,
+                FaceSurface::Cylindrical {
+                    z_min: -extent,
+                    z_max: extent,
+                    radius: radius_a,
+                    segments: 32,
+                },
+            ) else {
+                return Response::err(req_id, ErrorCode::KernelError, "invalid cylinder surface");
+            };
+            let res = if radius_b > 0.0 {
+                let Some(sph) = BoundedSurface::from_face_surface(
+                    &brep,
+                    FaceSurface::Spherical {
+                        radius: radius_b,
+                        rings: 24,
+                        sectors: 32,
+                    },
+                ) else {
+                    return Response::err(req_id, ErrorCode::KernelError, "invalid sphere surface");
+                };
+                intersect_surfaces_marching(&brep, &cyl, &sph, step_size)
+            } else {
+                let plane = Plane {
+                    origin: Point3::new(0.0, 0.0, z_offset),
+                    normal: Vec3::new(0.0, 0.0, 1.0),
+                };
+                intersect_plane_surface(&brep, &plane, &cyl, step_size)
+            };
+            let curves = res
+                .curves
+                .into_iter()
+                .map(|c| {
+                    c.points
+                        .into_iter()
+                        .map(|p| [p.x, p.y, p.z])
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            Response::ok(
+                req_id,
+                CorePayload::SsiCurves {
+                    curves,
+                    max_residual: res.max_residual,
+                },
+            )
+        }
         Command::RunCadScript { script_json } => {
             let steps: Vec<CadStep> = match serde_json::from_str(&script_json) {
                 Ok(s) => s,

@@ -5,8 +5,8 @@ use zc_algos::{CadSession, CadStep};
 
 #[test]
 fn forge_exercise_01_flange_plate_countersunk_matches_analytical_volume_and_mass() {
-    let step_path = std::env::temp_dir().join("nanahoshi_ex01.step");
-    let stl_path = std::env::temp_dir().join("nanahoshi_ex01.stl");
+    let step_path = std::env::temp_dir().join("cad_bench_ex01.step");
+    let stl_path = std::env::temp_dir().join("cad_bench_ex01.stl");
     let step_str = step_path.to_string_lossy().to_string();
     let stl_str = stl_path.to_string_lossy().to_string();
 
