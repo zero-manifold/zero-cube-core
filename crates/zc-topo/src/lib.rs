@@ -186,6 +186,7 @@ impl Brep {
 }
 
 mod primitives;
+mod surfaces;
 
 #[cfg(test)]
 mod tests {
