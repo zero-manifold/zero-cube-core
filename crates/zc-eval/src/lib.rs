@@ -2,6 +2,7 @@
 
 pub mod depsgraph;
 pub mod fields;
+mod pattern_mesh;
 
 pub use depsgraph::{Depsgraph, FeatureOp, NodeId};
 pub use fields::{generate_field_lattice_mesh, FieldExpr, FieldPatternParams, MAX_FIELD_CELLS};
