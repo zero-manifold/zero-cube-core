@@ -3,8 +3,9 @@
 use std::sync::Mutex;
 
 use zc_algos::{
-    boolean_brep, chamfer_solid_edges, extrude_profile, fillet_solid_edges, shell_solid, BooleanOp,
-    ChamferParams, ExtrudeParams, FilletParams, Profile2D, ShellParams,
+    boolean_brep, chamfer_solid_edges, export_solid_3mf_watertight, export_solid_stl_watertight,
+    export_step, extrude_profile, fillet_solid_edges, shell_solid, BooleanOp, ChamferParams,
+    ExtrudeParams, FilletParams, Profile2D, ShellParams, StepExportItem, StlFormat,
 };
 use zc_eval::tessellate_solid;
 use zc_protocol::{CorePayload, ErrorCode, Response};
@@ -244,6 +245,127 @@ pub(crate) fn apply_active_shell(
     }
 }
 
+pub(crate) fn export_active_step(
+    req_id: u64,
+    name: String,
+    fallback_dims: [f64; 3],
+    material: Option<String>,
+    density_kg_m3: Option<f64>,
+    placement: [f64; 3],
+) -> Response {
+    if let Ok(guard) = ACTIVE_SOLID.lock() {
+        if let Some(active) = guard.as_ref() {
+            return match export_step(
+                &active.brep,
+                &active.kernel,
+                &[StepExportItem {
+                    name,
+                    solid_id: active.solid_id,
+                    material,
+                    density_kg_m3,
+                    placement,
+                }],
+            ) {
+                Ok(step_text) => Response::ok(req_id, CorePayload::StepText { step_text }),
+                Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+        }
+    }
+    let mut brep = Brep::new();
+    let kernel = Kernel::default();
+    let box_id = match brep.make_box(
+        &kernel,
+        1,
+        fallback_dims[0],
+        fallback_dims[1],
+        fallback_dims[2],
+    ) {
+        Ok(id) => id,
+        Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
+    };
+    match export_step(
+        &brep,
+        &kernel,
+        &[StepExportItem {
+            name,
+            solid_id: box_id,
+            material,
+            density_kg_m3,
+            placement,
+        }],
+    ) {
+        Ok(step_text) => Response::ok(req_id, CorePayload::StepText { step_text }),
+        Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
+    }
+}
+
+pub(crate) fn export_active_mesh(
+    req_id: u64,
+    name: String,
+    width: f64,
+    height: f64,
+    depth: f64,
+    format: String,
+) -> Response {
+    let fmt_lower = format.to_ascii_lowercase();
+    if let Ok(guard) = ACTIVE_SOLID.lock() {
+        if let Some(active) = guard.as_ref() {
+            return export_solid_with_format(
+                req_id,
+                &active.brep,
+                &active.kernel,
+                active.solid_id,
+                &name,
+                &fmt_lower,
+            );
+        }
+    }
+    let mut brep = Brep::new();
+    let kernel = Kernel::default();
+    let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
+        Ok(id) => id,
+        Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
+    };
+    export_solid_with_format(req_id, &brep, &kernel, box_id, &name, &fmt_lower)
+}
+
+fn export_solid_with_format(
+    req_id: u64,
+    brep: &Brep,
+    kernel: &Kernel,
+    solid_id: SolidId,
+    name: &str,
+    fmt_lower: &str,
+) -> Response {
+    if fmt_lower == "3mf" {
+        match export_solid_3mf_watertight(brep, kernel, solid_id) {
+            Ok((bytes, rep)) => Response::ok(
+                req_id,
+                CorePayload::ExportedMesh {
+                    format: "3mf".to_string(),
+                    content: String::from_utf8_lossy(&bytes).into_owned(),
+                    watertight: rep.is_watertight,
+                    slivers_removed: rep.slivers_removed,
+                },
+            ),
+            Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
+        }
+    } else {
+        match export_solid_stl_watertight(brep, kernel, solid_id, name, StlFormat::Ascii) {
+            Ok((bytes, rep)) => Response::ok(
+                req_id,
+                CorePayload::ExportedMesh {
+                    format: "stl".to_string(),
+                    content: String::from_utf8_lossy(&bytes).into_owned(),
+                    watertight: rep.is_watertight,
+                    slivers_removed: rep.slivers_removed,
+                },
+            ),
+            Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,6 +384,16 @@ mod tests {
             assert!(matches!(r1.outcome, zc_protocol::Outcome::Ok { .. }));
         }
 
+        let r3 = apply_active_chamfer(2, &[0], 1.0, 45.0);
+        assert!(matches!(r3.outcome, zc_protocol::Outcome::Ok { .. }));
+
+        let r5 = export_active_mesh(3, "Part1".to_string(), 20.0, 20.0, 10.0, "stl".to_string());
+        assert!(
+            matches!(r5.outcome, zc_protocol::Outcome::Ok { .. }),
+            "r5 failed: {:?}",
+            r5.outcome
+        );
+
         let cut_pts = [[5.0, 5.0], [15.0, 5.0], [15.0, 15.0], [5.0, 15.0]];
         let cut_segs: Vec<Segment2D> = (0..4)
             .map(|i| Segment2D::new(cut_pts[i], cut_pts[(i + 1) % 4]))
@@ -269,8 +401,18 @@ mod tests {
         let cut_profs = extract_closed_profiles(&cut_segs, 1e-6);
         assert!(cut_profs.is_ok());
         if let Ok(profs) = cut_profs {
-            let r2 = apply_active_extrude(2, &profs[0], 10.0, false, Some("cut"));
+            let r2 = apply_active_extrude(4, &profs[0], 10.0, false, Some("cut"));
             assert!(matches!(r2.outcome, zc_protocol::Outcome::Ok { .. }));
         }
+
+        let r4 = export_active_step(
+            5,
+            "Part1".to_string(),
+            [20.0, 20.0, 10.0],
+            Some("Aluminum 6061".to_string()),
+            Some(2700.0),
+            [0.0, 0.0, 0.0],
+        );
+        assert!(matches!(r4.outcome, zc_protocol::Outcome::Ok { .. }));
     }
 }

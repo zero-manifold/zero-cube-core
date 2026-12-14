@@ -1,7 +1,4 @@
-use zc_algos::{
-    check_solid_printability, export_solid_3mf_watertight, export_solid_stl_watertight,
-    export_step, import_step, project_solid_hlr, HlrView, StepExportItem, StlFormat,
-};
+use zc_algos::{check_solid_printability, import_step, project_solid_hlr, HlrView};
 use zc_eval::{
     evaluate_box, generate_field_lattice_mesh, tessellate_solid, FieldExpr, FieldPatternParams,
 };
@@ -33,37 +30,29 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
             material,
             density_kg_m3,
             placement,
-        } => {
-            let mut brep = Brep::new();
-            let kernel = Kernel::default();
-            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
-                Ok(id) => id,
-                Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-            };
-            match export_step(
-                &brep,
-                &kernel,
-                &[StepExportItem {
-                    name,
-                    solid_id: box_id,
-                    material,
-                    density_kg_m3,
-                    placement,
-                }],
-            ) {
-                Ok(step_text) => Response::ok(req_id, CorePayload::StepText { step_text }),
-                Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-            }
-        }
+        } => crate::active_session::export_active_step(
+            req_id,
+            name,
+            [width, height, depth],
+            material,
+            density_kg_m3,
+            placement,
+        ),
         Command::ImportStep { step_text } => {
             let mut brep = Brep::new();
             let kernel = Kernel::default();
             match import_step(&mut brep, &kernel, 1, &step_text) {
                 Ok(bodies) => match bodies.first() {
-                    Some(first) => match tessellate_solid(&brep, first.solid_id) {
-                        Ok(mesh) => Response::ok(req_id, CorePayload::Mesh(mesh)),
-                        Err(err) => Response::err(req_id, err.code, err.message),
-                    },
+                    Some(first) => {
+                        let sid = first.solid_id;
+                        match tessellate_solid(&brep, sid) {
+                            Ok(mesh) => {
+                                crate::active_session::set_active_solid(brep, kernel, sid);
+                                Response::ok(req_id, CorePayload::Mesh(mesh))
+                            }
+                            Err(err) => Response::err(req_id, err.code, err.message),
+                        }
+                    }
                     None => Response::err(
                         req_id,
                         ErrorCode::InvalidGeometry,
@@ -79,45 +68,7 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
             height,
             depth,
             format,
-        } => {
-            let mut brep = Brep::new();
-            let kernel = Kernel::default();
-            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
-                Ok(id) => id,
-                Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-            };
-            let fmt_lower = format.to_ascii_lowercase();
-            if fmt_lower == "3mf" {
-                match export_solid_3mf_watertight(&brep, &kernel, box_id) {
-                    Ok((bytes, rep)) => Response::ok(
-                        req_id,
-                        CorePayload::ExportedMesh {
-                            format: "3mf".to_string(),
-                            content: String::from_utf8_lossy(&bytes).into_owned(),
-                            watertight: rep.is_watertight,
-                            slivers_removed: rep.slivers_removed,
-                        },
-                    ),
-                    Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-                }
-            } else {
-                match export_solid_stl_watertight(&brep, &kernel, box_id, &name, StlFormat::Ascii) {
-                    Ok((bytes, rep)) => {
-                        let content = String::from_utf8_lossy(&bytes).into_owned();
-                        Response::ok(
-                            req_id,
-                            CorePayload::ExportedMesh {
-                                format: "stl".to_string(),
-                                content,
-                                watertight: rep.is_watertight,
-                                slivers_removed: rep.slivers_removed,
-                            },
-                        )
-                    }
-                    Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-                }
-            }
-        }
+        } => crate::active_session::export_active_mesh(req_id, name, width, height, depth, format),
         Command::FieldPatternBox {
             width,
             height,
