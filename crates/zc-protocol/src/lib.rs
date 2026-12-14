@@ -123,6 +123,9 @@ pub enum Command {
         distance: f64,
         /// Extrude symmetrically about `z = 0`.
         symmetric: bool,
+        /// Optional boolean mode against active solid (`"new"`, `"join"`, `"cut"`).
+        #[serde(default)]
+        operation: Option<String>,
     },
     /// Revolves a closed 2D polygon loop around the X (`axis = "x"`) or Y (`axis = "y"`) axis.
     RevolveProfile {

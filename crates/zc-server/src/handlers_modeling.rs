@@ -1,10 +1,9 @@
 use zc_algos::{
     chamfer_corner_2d, chamfer_solid_edges, circular_pattern_segments_2d, extend_segment_2d,
-    extract_closed_profiles, extrude_profile, fillet_corner_2d, fillet_solid_edges,
-    intersect_plane_surface, intersect_surfaces_marching, linear_pattern_segments_2d,
-    mirror_segments_2d, offset_polygon_2d, revolve_profile, shell_solid, trim_segment_2d,
-    BoundedSurface, CadSession, CadStep, ChamferParams, ExtrudeParams, FilletParams, Plane,
-    RevolveAxis, RevolveParams, Segment2D, ShellParams,
+    extract_closed_profiles, fillet_corner_2d, fillet_solid_edges, intersect_plane_surface,
+    intersect_surfaces_marching, linear_pattern_segments_2d, mirror_segments_2d, offset_polygon_2d,
+    revolve_profile, shell_solid, trim_segment_2d, BoundedSurface, CadSession, CadStep,
+    ChamferParams, FilletParams, Plane, RevolveAxis, RevolveParams, Segment2D, ShellParams,
 };
 use zc_eval::{tessellate_solid, Depsgraph, FeatureOp};
 use zc_math::{BSplineSurface, Point3, Vec3};
@@ -256,6 +255,7 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
             points,
             distance,
             symmetric,
+            operation,
         } => {
             if points.len() < 3 {
                 return Response::err(
@@ -271,28 +271,13 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
                 Ok(p) => p,
                 Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
             };
-            let mut brep = Brep::new();
-            let kernel = Kernel::default();
-            let solid_id = match extrude_profile(
-                &mut brep,
-                &kernel,
-                1,
+            crate::active_session::apply_active_extrude(
+                req_id,
                 &profiles[0],
-                ExtrudeParams {
-                    distance,
-                    symmetric,
-                },
-            ) {
-                Ok(id) => id,
-                Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-            };
-            match tessellate_solid(&brep, solid_id) {
-                Ok(mesh) => {
-                    crate::active_session::set_active_solid(brep, kernel, solid_id);
-                    Response::ok(req_id, CorePayload::Mesh(mesh))
-                }
-                Err(err) => Response::err(req_id, err.code, err.message),
-            }
+                distance,
+                symmetric,
+                operation.as_deref(),
+            )
         }
         Command::CreateTorus {
             major_radius,
