@@ -280,6 +280,35 @@ pub enum Command {
         /// Minimum allowed wall/dimension in mm.
         min_wall_mm: f64,
     },
+    /// Creates a closed toroidal solid centered at the origin and returns its tessellation.
+    CreateTorus {
+        /// Major radius (center of torus to center of tube).
+        major_radius: f64,
+        /// Minor radius (tube radius).
+        minor_radius: f64,
+        /// Tube poloidal rings.
+        rings: u32,
+        /// Toroidal sectors.
+        sectors: u32,
+    },
+    /// Creates an open B-Spline surface patch and returns its tessellation.
+    #[serde(rename = "create_bspline_patch")]
+    CreateBSplinePatch {
+        /// Polynomial degree in `u`.
+        degree_u: usize,
+        /// Polynomial degree in `v`.
+        degree_v: usize,
+        /// Knot vector in `u`.
+        knots_u: Vec<f64>,
+        /// Knot vector in `v`.
+        knots_v: Vec<f64>,
+        /// Control point grid `[u_idx][v_idx]` of `[x, y, z]`.
+        control_points: Vec<Vec<[f64; 3]>>,
+        /// Tessellation grid subdivisions in `u`.
+        u_samples: u32,
+        /// Tessellation grid subdivisions in `v`.
+        v_samples: u32,
+    },
 }
 
 /// Response envelope returned by `zc-server`.

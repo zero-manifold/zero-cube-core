@@ -4,6 +4,7 @@ use zc_algos::{
     FilletParams, RevolveAxis, RevolveParams, Segment2D, ShellParams,
 };
 use zc_eval::{tessellate_solid, Depsgraph, FeatureOp};
+use zc_math::{BSplineSurface, Point3};
 use zc_protocol::{BooleanOpKind, Command, CorePayload, ErrorCode, Response, SketchConstraintSpec};
 use zc_sketch::{solve_sketch, Constraint2D, Sketch2D, SolveStatus};
 use zc_topo::{Brep, Kernel};
@@ -19,6 +20,8 @@ pub(crate) fn try_handle(req_id: u64, cmd: Command) -> Result<Response, Command>
             | Command::FilletBox { .. }
             | Command::ShellBox { .. }
             | Command::PatternBox { .. }
+            | Command::CreateTorus { .. }
+            | Command::CreateBSplinePatch { .. }
     ) {
         return Err(cmd);
     }
@@ -58,6 +61,58 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
                     symmetric,
                 },
             ) {
+                Ok(id) => id,
+                Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
+            };
+            match tessellate_solid(&brep, solid_id) {
+                Ok(mesh) => Response::ok(req_id, CorePayload::Mesh(mesh)),
+                Err(err) => Response::err(req_id, err.code, err.message),
+            }
+        }
+        Command::CreateTorus {
+            major_radius,
+            minor_radius,
+            rings,
+            sectors,
+        } => {
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let solid_id =
+                match brep.make_torus(&kernel, 1, major_radius, minor_radius, rings, sectors) {
+                    Ok(id) => id,
+                    Err(e) => {
+                        return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string())
+                    }
+                };
+            match tessellate_solid(&brep, solid_id) {
+                Ok(mesh) => Response::ok(req_id, CorePayload::Mesh(mesh)),
+                Err(err) => Response::err(req_id, err.code, err.message),
+            }
+        }
+        Command::CreateBSplinePatch {
+            degree_u,
+            degree_v,
+            knots_u,
+            knots_v,
+            control_points,
+            u_samples,
+            v_samples,
+        } => {
+            let cps: Vec<Vec<Point3>> = control_points
+                .into_iter()
+                .map(|row| {
+                    row.into_iter()
+                        .map(|[x, y, z]| Point3::new(x, y, z))
+                        .collect()
+                })
+                .collect();
+            let surf = match BSplineSurface::new(degree_u, degree_v, knots_u, knots_v, cps) {
+                Ok(s) => s,
+                Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e),
+            };
+            let mut brep = Brep::new();
+            let kernel = Kernel::default();
+            let solid_id = match brep.make_bspline_patch(&kernel, 1, surf, u_samples, v_samples) {
                 Ok(id) => id,
                 Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
             };
