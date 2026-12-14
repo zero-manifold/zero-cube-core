@@ -32,8 +32,9 @@ pub use profile::{extract_closed_profiles, Loop2D, Profile2D, Segment2D};
 pub use revolve::{revolve_profile, RevolveAxis, RevolveParams};
 pub use shell::{shell_solid, ShellParams};
 pub use sketch_ops::{
-    circular_pattern_segments_2d, ellipse_segments_2d, linear_pattern_segments_2d,
-    mirror_segments_2d, offset_polygon_2d,
+    chamfer_corner_2d, circular_pattern_segments_2d, ellipse_segments_2d, extend_segment_2d,
+    fillet_corner_2d, linear_pattern_segments_2d, mirror_segments_2d, offset_polygon_2d,
+    trim_segment_2d,
 };
 pub use ssi::{
     intersect_planar_faces, intersect_solids_ssi, trim_polygon_by_plane, Plane, SsiSegment,
