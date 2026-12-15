@@ -20,6 +20,12 @@ pub(crate) struct ActiveSolid {
 
 static ACTIVE_SOLID: Mutex<Option<ActiveSolid>> = Mutex::new(None);
 
+pub(crate) fn tessellate_active() -> Option<Result<zc_protocol::MeshData, zc_protocol::CoreError>> {
+    let guard = ACTIVE_SOLID.lock().ok()?;
+    let active = guard.as_ref()?;
+    Some(tessellate_solid(&active.brep, active.solid_id))
+}
+
 pub(crate) fn set_active_solid(brep: Brep, kernel: Kernel, solid_id: SolidId) {
     if let Ok(mut guard) = ACTIVE_SOLID.lock() {
         *guard = Some(ActiveSolid {

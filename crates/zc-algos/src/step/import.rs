@@ -381,6 +381,7 @@ fn insert_imported_solid(
         let fid = FaceId::from_index(brep.faces.len() as u32);
         brep.faces.push(Face {
             outer_loop: lid,
+            inner_loops: Vec::new(),
             surface: FaceSurface::Planar,
             tag: *tag,
         });

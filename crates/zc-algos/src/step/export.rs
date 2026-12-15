@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use zc_math::{Point3, Vec3};
-use zc_topo::{Brep, Kernel, SolidId, TopoError};
+use zc_topo::{Brep, FaceSurface, Kernel, SolidId, TopoError};
 
 use crate::ssi::{collect_solid_faces, sub_p, Plane};
 use crate::AlgosError;
@@ -233,6 +233,8 @@ pub fn export_step(
             adv_faces.push(format!("#{adv_face}"));
         }
 
+        emit_curved_surfaces(brep, item.solid_id, &mut w, &mut adv_faces, [px, py, pz]);
+
         if adv_faces.is_empty() {
             return Err(AlgosError::InvalidParameter(
                 "STEP export filtered all faces as degenerate",
@@ -277,4 +279,74 @@ pub(super) fn filter_zero_length_loop(pts: &[Point3], tol: f64) -> Vec<Point3> {
         out.pop();
     }
     out
+}
+
+fn emit_curved_surfaces(
+    brep: &Brep,
+    solid_id: SolidId,
+    w: &mut StepWriter,
+    adv_faces: &mut Vec<String>,
+    placement: [f64; 3],
+) {
+    let Some(solid) = brep.solids.get(solid_id.as_usize()) else {
+        return;
+    };
+    let [px, py, pz] = placement;
+    let orig = w.emit(&format!("CARTESIAN_POINT('',({px:.9},{py:.9},{pz:.9}))"));
+    let z_dir = w.emit("DIRECTION('',(0.,0.,1.))");
+    let x_dir = w.emit("DIRECTION('',(1.,0.,0.))");
+    let ax = w.emit(&format!("AXIS2_PLACEMENT_3D('',#{orig},#{z_dir},#{x_dir})"));
+
+    for shell_id in &solid.shells {
+        let Some(shell) = brep.shells.get(shell_id.as_usize()) else {
+            continue;
+        };
+        for face_id in &shell.faces {
+            let Some(face) = brep.faces.get(face_id.as_usize()) else {
+                continue;
+            };
+            let surf_id = match face.surface {
+                FaceSurface::Planar => continue,
+                FaceSurface::Cylindrical { radius, .. } => {
+                    Some(w.emit(&format!("CYLINDRICAL_SURFACE('',#{ax},{radius:.9})")))
+                }
+                FaceSurface::Conical {
+                    z_min,
+                    z_max,
+                    bottom_radius,
+                    top_radius,
+                    ..
+                } => {
+                    let h = (z_max - z_min).abs().max(1e-6);
+                    let half_ang = ((bottom_radius - top_radius).abs() / h).atan();
+                    Some(w.emit(&format!(
+                        "CONICAL_SURFACE('',#{ax},{bottom_radius:.9},{half_ang:.9})"
+                    )))
+                }
+                FaceSurface::Spherical { radius, .. } => {
+                    Some(w.emit(&format!("SPHERICAL_SURFACE('',#{ax},{radius:.9})")))
+                }
+                FaceSurface::Toroidal {
+                    major_radius,
+                    minor_radius,
+                    ..
+                } => Some(w.emit(&format!(
+                    "TOROIDAL_SURFACE('',#{ax},{major_radius:.9},{minor_radius:.9})"
+                ))),
+                FaceSurface::BSplinePatch { surface_idx, .. } => brep
+                    .bspline_surfaces
+                    .get(surface_idx as usize)
+                    .map(|s| {
+                        w.emit(&format!(
+                            "B_SPLINE_SURFACE_WITH_KNOTS('',{},{},(),.UNSPECIFIED.,.F.,.F.,.F.,(),(),(),(),.UNSPECIFIED.)",
+                            s.degree_u, s.degree_v
+                        ))
+                    }),
+            };
+            if let Some(sid) = surf_id {
+                let af = w.emit(&format!("ADVANCED_FACE('',(),#{sid},.T.)"));
+                adv_faces.push(format!("#{af}"));
+            }
+        }
+    }
 }

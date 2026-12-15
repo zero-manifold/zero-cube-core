@@ -323,6 +323,7 @@ fn append_shell_faces(
         let face_id = FaceId::from_index(brep.faces.len() as u32);
         brep.faces.push(Face {
             outer_loop: loop_id,
+            inner_loops: Vec::new(),
             surface: FaceSurface::Planar,
             tag: *tag,
         });

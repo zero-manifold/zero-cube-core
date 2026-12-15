@@ -115,6 +115,7 @@ impl Brep {
             let face_id = FaceId::from_index(self.faces.len() as u32);
             self.faces.push(Face {
                 outer_loop: loop_id,
+                inner_loops: Vec::new(),
                 surface: FaceSurface::Planar,
                 tag: TopoTag::new(feature_id, role),
             });
@@ -178,6 +179,7 @@ impl Brep {
         let side_face = FaceId::from_index(self.faces.len() as u32);
         self.faces.push(Face {
             outer_loop: side_loop,
+            inner_loops: Vec::new(),
             surface: FaceSurface::Cylindrical {
                 z_min,
                 z_max,
@@ -284,6 +286,7 @@ impl Brep {
         let side_face = FaceId::from_index(self.faces.len() as u32);
         self.faces.push(Face {
             outer_loop: side_loop,
+            inner_loops: Vec::new(),
             surface: FaceSurface::Conical {
                 z_min,
                 z_max,
@@ -350,6 +353,7 @@ impl Brep {
         let face_id = FaceId::from_index(self.faces.len() as u32);
         self.faces.push(Face {
             outer_loop: loop_id,
+            inner_loops: Vec::new(),
             surface: FaceSurface::Spherical {
                 radius,
                 rings,
@@ -436,6 +440,7 @@ impl Brep {
         let face_id = FaceId::from_index(self.faces.len() as u32);
         self.faces.push(Face {
             outer_loop: loop_id,
+            inner_loops: Vec::new(),
             surface: FaceSurface::Planar,
             tag: TopoTag::new(feature_id, role),
         });

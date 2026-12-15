@@ -341,6 +341,7 @@ fn sew_poly_faces(brep: &mut Brep, feature_id: u64, faces: &[PolyFace], tol: f64
         let face_id = FaceId::from_index(brep.faces.len() as u32);
         brep.faces.push(Face {
             outer_loop: loop_id,
+            inner_loops: Vec::new(),
             surface: FaceSurface::Planar,
             tag: poly.tag,
         });
