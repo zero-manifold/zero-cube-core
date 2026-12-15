@@ -1,6 +1,7 @@
 //! Sidecar IPC server for `zero-cube-core` communicating over newline-delimited JSON.
 
 mod active_session;
+mod handlers_box_ops;
 mod handlers_io;
 mod handlers_modeling;
 mod handlers_sketch_bool;
