@@ -1,11 +1,11 @@
 use zc_algos::{
-    chamfer_corner_2d, chamfer_solid_edges, circular_pattern_segments_2d, extend_segment_2d,
-    extract_closed_profiles, fillet_corner_2d, fillet_solid_edges, intersect_plane_surface,
-    intersect_surfaces_marching, linear_pattern_segments_2d, mirror_segments_2d, offset_polygon_2d,
-    revolve_profile, shell_solid, trim_segment_2d, BoundedSurface, CadSession, CadStep,
-    ChamferParams, FilletParams, Plane, RevolveAxis, RevolveParams, Segment2D, ShellParams,
+    chamfer_corner_2d, circular_pattern_segments_2d, extend_segment_2d, extract_closed_profiles,
+    fillet_corner_2d, intersect_plane_surface, intersect_surfaces_marching,
+    linear_pattern_segments_2d, mirror_segments_2d, offset_polygon_2d, revolve_profile,
+    trim_segment_2d, BoundedSurface, CadSession, CadStep, Plane, RevolveAxis, RevolveParams,
+    Segment2D,
 };
-use zc_eval::{tessellate_solid, Depsgraph, FeatureOp};
+use zc_eval::tessellate_solid;
 use zc_math::{BSplineSurface, Point3, Vec3};
 use zc_protocol::{Command, CorePayload, ErrorCode, Response};
 use zc_topo::{Brep, FaceSurface, Kernel};
@@ -407,29 +407,15 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
             edge_indices,
             distance,
             angle_deg,
-        } => {
-            let mut brep = Brep::new();
-            let kernel = Kernel::default();
-            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
-                Ok(id) => id,
-                Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-            };
-            let params = if (angle_deg - 45.0).abs() <= 1e-6 {
-                ChamferParams::Equal { distance }
-            } else {
-                ChamferParams::DistanceAngle {
-                    distance,
-                    angle_deg,
-                }
-            };
-            match chamfer_solid_edges(&mut brep, &kernel, 2, box_id, &edge_indices, params) {
-                Ok(cid) => match tessellate_solid(&brep, cid) {
-                    Ok(mesh) => Response::ok(req_id, CorePayload::Mesh(mesh)),
-                    Err(err) => Response::err(req_id, err.code, err.message),
-                },
-                Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-            }
-        }
+        } => crate::handlers_box_ops::handle_chamfer_box(
+            req_id,
+            width,
+            height,
+            depth,
+            &edge_indices,
+            distance,
+            angle_deg,
+        ),
         Command::FilletBox {
             width,
             height,
@@ -437,58 +423,29 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
             edge_indices,
             radius,
             segments,
-        } => {
-            let mut brep = Brep::new();
-            let kernel = Kernel::default();
-            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
-                Ok(id) => id,
-                Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-            };
-            match fillet_solid_edges(
-                &mut brep,
-                &kernel,
-                2,
-                box_id,
-                &edge_indices,
-                FilletParams { radius, segments },
-            ) {
-                Ok(fid) => match tessellate_solid(&brep, fid) {
-                    Ok(mesh) => Response::ok(req_id, CorePayload::Mesh(mesh)),
-                    Err(err) => Response::err(req_id, err.code, err.message),
-                },
-                Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-            }
-        }
+        } => crate::handlers_box_ops::handle_fillet_box(
+            req_id,
+            width,
+            height,
+            depth,
+            &edge_indices,
+            radius,
+            segments,
+        ),
         Command::ShellBox {
             width,
             height,
             depth,
             open_face_indices,
             thickness,
-        } => {
-            let mut brep = Brep::new();
-            let kernel = Kernel::default();
-            let box_id = match brep.make_box(&kernel, 1, width, height, depth) {
-                Ok(id) => id,
-                Err(e) => return Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-            };
-            match shell_solid(
-                &mut brep,
-                &kernel,
-                2,
-                box_id,
-                &ShellParams {
-                    thickness,
-                    open_face_indices,
-                },
-            ) {
-                Ok(sid) => match tessellate_solid(&brep, sid) {
-                    Ok(mesh) => Response::ok(req_id, CorePayload::Mesh(mesh)),
-                    Err(err) => Response::err(req_id, err.code, err.message),
-                },
-                Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
-            }
-        }
+        } => crate::handlers_box_ops::handle_shell_box(
+            req_id,
+            width,
+            height,
+            depth,
+            open_face_indices,
+            thickness,
+        ),
         Command::PatternBox {
             width,
             height,
@@ -499,40 +456,18 @@ fn handle_inner(req_id: u64, cmd: Command) -> Response {
             count2,
             spacing2,
             total_angle_deg,
-        } => {
-            let mut graph = Depsgraph::new();
-            let kernel = Kernel::default();
-            let base = graph.add_node(
-                FeatureOp::Box {
-                    width,
-                    height,
-                    depth,
-                },
-                Vec::new(),
-            );
-            let pat_op = if circular {
-                FeatureOp::CircularPattern {
-                    axis_origin: [spacing1, 0.0, 0.0],
-                    axis_dir: [0.0, 0.0, 1.0],
-                    count: count1,
-                    total_angle_deg,
-                }
-            } else {
-                FeatureOp::LinearPattern {
-                    dir1: [1.0, 0.0, 0.0],
-                    count1,
-                    spacing1,
-                    dir2: Some([0.0, 1.0, 0.0]),
-                    count2: count2.max(1),
-                    spacing2,
-                }
-            };
-            let pat = graph.add_node(pat_op, vec![base]);
-            match graph.evaluate_mesh(&kernel, pat) {
-                Ok(mesh) => Response::ok(req_id, CorePayload::Mesh(mesh.clone())),
-                Err(err) => Response::err(req_id, err.code, err.message),
-            }
-        }
+        } => crate::handlers_box_ops::handle_pattern_box(
+            req_id,
+            width,
+            height,
+            depth,
+            circular,
+            count1,
+            spacing1,
+            count2,
+            spacing2,
+            total_angle_deg,
+        ),
         _ => unreachable!(),
     }
 }
