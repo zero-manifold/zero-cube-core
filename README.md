@@ -1,52 +1,57 @@
-# ZeroCubeCore (`zero-cube-core`)
+# ZeroCube Core
 
-[![CI (Core)](https://github.com/zero-manifold/zero-cube-core/actions/workflows/ci.yml/badge.svg)](https://github.com/zero-manifold/zero-cube-core/actions/workflows/ci.yml)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+**Núcleo geométrico B-Rep y servidor de modelado CAD paramétrico en Rust.**
 
-Núcleo geométrico paramétrico 3D y servidor IPC *headless* escrito en **Rust puro** (`unsafe_code = "forbid"`), diseñado para alimentar clientes desacoplados como [`zero-cube-cad`](https://github.com/zero-manifold/zero-cube-cad).
-
-> **Estado actual:** Fase temprana de desarrollo (`0.1.x`). Cuenta con las bases matemáticas, arena B-Rep indexada, grafo de dependencias, protocolo de mensajes y servidor Sidecar IPC operativo.
+[Releases](https://github.com/zero-manifold/zero-cube-core/releases) • [Compilación](docs/BUILDING.md) • [Contribuir](CONTRIBUTING.md) • [Guía para Agentes](AGENTS.md) • [Issues](https://github.com/zero-manifold/zero-cube-core/issues)
 
 ---
 
-## Lo que funciona hoy
+## Qué es ZeroCube Core
 
-- **`zc-math`:** tipos matemáticos y geométricos base en `f64` sin dependencias de UI.
-- **`zc-topo`:** arena topológica B-Rep basada en índices `u32` (`ids.rs`), primitivas exactas (`make_box`, `make_cylinder`, `make_cone`, `make_sphere`), superficies analíticas (`FaceSurface`), `CancelToken` (`kernel.rs`) y base de *Topological Naming* (`tnp.rs`).
-- **`zc-eval`:** grafo de dependencias paramétrico (`depsgraph.rs`) y teselador *watertight* con normales analíticas y aristas de contorno para caras planas, cilíndricas, cónicas y esféricas.
-- **`zc-sketch`:** parámetros libres `f64`, árbol simbólico `Expr`, derivación automática exacta para matriz Jacobiana, entidades 2D (`Point2D`, `Line2D`, `Circle2D`, `Arc2D`), restricciones geométricas/dimensionales (`Coincident`, `Horizontal`, `Vertical`, `Parallel`, `Perpendicular`, `Distance`, `Angle`, `Radius`, `EqualLength`, `Tangent`) y solver Levenberg-Marquardt con detección `OverConstrained`.
-- **`zc-algos`:** detector de perfiles cerrados (contorno CCW + islas CW) y operaciones B-Rep `Extrude`, `Revolve`, `Sweep` y `Loft` con herencia TNP.
-- **`zc-protocol`:** contrato serializable (`serde` / `serde_json`) compartido con `zero-cube-cad` para peticiones (`Ping`, `CreateBox`, `CreateCylinder`, `CreateSphere`, `CreateCone`), respuestas y mallas teseladas.
-- **`zc-server`:** binario IPC (`stdin/stdout` JSON) listo para ejecutarse como proceso *sidecar* independiente.
+ZeroCube Core es el motor de geometría y cómputo que impulsa al ecosistema ZeroCube. Está diseñado desde cero en Rust puro para ofrecer precisión matemática en doble precisión (`f64`), estabilidad topológica y automatización nativa mediante protocolos abiertos.
+
+* **Precisión de ingeniería:** Geometría B-Rep exacta en `f64` con soporte para primitivas, sólidos, operaciones booleanas, filetes, chaflanes, vaciados y teselación *watertight*.
+* **Diseño paramétrico y croquis 2D:** Resolvedor de restricciones geométricas y dimensionales con grafo de dependencias incremental y nombrado topológico persistente (TNP).
+* **Listo para automatización e IA:** Servidor IPC de baja latencia y soporte nativo para el protocolo MCP (*Model Context Protocol*), permitiendo que asistentes y scripts construyan, validen y exporten piezas programáticamente.
+* **Intercambio estándar:** Importación y exportación en formatos STEP, STL y 3MF, además de verificación de manufacturabilidad (DFM).
+* **Seguro y desacoplado:** Sin estado global mutable, sin código `unsafe` y completamente independiente de la interfaz gráfica.
 
 ---
 
-## Estructura del workspace
+## Inicio rápido
 
-```text
-zero-cube-core/
-├── Cargo.toml            # Workspace Rust (edition 2021, lints estrictos)
-├── docs/BUILDING.md      # Guía de compilación, IPC y pruebas
-└── crates/
-    ├── zc-math/          # Álgebra y utilidades geométricas base
-    ├── zc-topo/          # Arena B-Rep u32, Kernel/CancelToken y TNP
-    ├── zc-eval/          # Grafo de dependencias paramétrico (DAG)
-    ├── zc-sketch/        # Bocetos 2D, árbol Expr, Jacobiano exacto y DOF
-    ├── zc-algos/         # Perfiles cerrados, Extrude y Revolve con TNP
-    ├── zc-protocol/      # Contrato de mensajes IPC
-    └── zc-server/        # Servidor Sidecar IPC (stdin/stdout JSON)
+Si deseas probar el servidor o ejecutar la suite de verificación localmente:
+
+```bash
+git clone https://github.com/zero-manifold/zero-cube-core.git
+cd zero-cube-core
+cargo test --workspace
 ```
 
+Para iniciar el servidor del núcleo:
+
+```bash
+cargo run --release -p zc-server
+```
+
+> ¿Buscas compilar para desarrollo o revisar los requisitos del sistema? Consulta la [guía de compilación](docs/BUILDING.md) y los detalles de arquitectura en [READMEFULL.md](READMEFULL.md).
+
 ---
 
-## Primeros pasos y descargas
+## Descargas y versiones
 
-- **Builds diarios (*Pre-release*):** disponibles en la pestaña [**Releases**](https://github.com/zero-manifold/zero-cube-core/releases).
-- **Compilar y probar en local:** consulta [**docs/BUILDING.md**](docs/BUILDING.md).
-- **Cómo contribuir (humanos y agentes):** consulta [**CONTRIBUTING.md**](CONTRIBUTING.md) y [**AGENTS.md**](AGENTS.md).
+* **Versiones estables y de desarrollo:** Los binarios precompilados (incluyendo compilaciones *nightly*) se publican en la página de [Releases](https://github.com/zero-manifold/zero-cube-core/releases).
+
+---
+
+## Contribuir y reportar problemas
+
+Las contribuciones son bienvenidas. Antes de enviar un Pull Request, revisa [CONTRIBUTING.md](CONTRIBUTING.md) y las reglas del repositorio en [AGENTS.md](AGENTS.md).
+
+Si encuentras un error o quieres proponer una mejora, abre un ticket en [GitHub Issues](https://github.com/zero-manifold/zero-cube-core/issues) incluyendo tu sistema operativo, la versión o commit y los pasos para reproducirlo.
 
 ---
 
 ## Licencia
 
-Distribuido bajo **GNU General Public License v3.0** ([`LICENSE`](LICENSE)).
+Consulta el archivo [LICENSE](LICENSE) de este repositorio para conocer los términos de licencia.
