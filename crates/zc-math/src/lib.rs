@@ -1,5 +1,9 @@
 //! Core geometric math primitives (`f64`) for `zero-cube-core`.
 
+pub mod bspline_surface;
+
+pub use bspline_surface::BSplineSurface;
+
 /// Default relative/linear geometric tolerance.
 pub const DEFAULT_TOLERANCE: f64 = 1e-9;
 
@@ -116,6 +120,95 @@ impl BBox3 {
     }
 }
 
+/// Deterministic transcendental math facade (`F54`) so all kernel/sketch callers
+/// route through one unified module.
+pub mod det {
+    #[inline]
+    pub fn sqrt(x: f64) -> f64 {
+        x.sqrt()
+    }
+    #[inline]
+    pub fn sin(x: f64) -> f64 {
+        x.sin()
+    }
+    #[inline]
+    pub fn cos(x: f64) -> f64 {
+        x.cos()
+    }
+    #[inline]
+    pub fn sin_cos(x: f64) -> (f64, f64) {
+        x.sin_cos()
+    }
+    #[inline]
+    pub fn tan(x: f64) -> f64 {
+        x.tan()
+    }
+    #[inline]
+    pub fn asin(x: f64) -> f64 {
+        x.asin()
+    }
+    #[inline]
+    pub fn acos(x: f64) -> f64 {
+        x.acos()
+    }
+    #[inline]
+    pub fn atan2(y: f64, x: f64) -> f64 {
+        y.atan2(x)
+    }
+    #[inline]
+    pub fn exp(x: f64) -> f64 {
+        x.exp()
+    }
+    #[inline]
+    pub fn ln(x: f64) -> f64 {
+        x.ln()
+    }
+    #[inline]
+    pub fn powf(x: f64, y: f64) -> f64 {
+        x.powf(y)
+    }
+    #[inline]
+    pub fn hypot(x: f64, y: f64) -> f64 {
+        x.hypot(y)
+    }
+}
+
+/// Knuth's error-free `TwoSum` transformation (`a + b = s + e` exactly in IEEE-754) (`F54`).
+#[inline]
+pub fn two_sum(a: f64, b: f64) -> (f64, f64) {
+    let s = a + b;
+    let bb = s - a;
+    let e = (a - (s - bb)) + (b - bb);
+    (s, e)
+}
+
+/// Compensated summation via `two_sum` to avoid catastrophic cancellation (`F54`).
+pub fn compensated_sum(values: &[f64]) -> f64 {
+    let mut sum = 0.0_f64;
+    let mut comp = 0.0_f64;
+    for &v in values {
+        let (s, e) = two_sum(sum, v);
+        sum = s;
+        comp += e;
+    }
+    sum + comp
+}
+
+/// Local-frame Euclidean distance relative to `origin` for stability far from `(0,0,0)` (`F54`).
+#[inline]
+pub fn local_dist(origin: Point3, a: Point3, b: Point3) -> f64 {
+    let ax = a.x - origin.x;
+    let ay = a.y - origin.y;
+    let az = a.z - origin.z;
+    let bx = b.x - origin.x;
+    let by = b.y - origin.y;
+    let bz = b.z - origin.z;
+    let dx = bx - ax;
+    let dy = by - ay;
+    let dz = bz - az;
+    det::sqrt(dx * dx + dy * dy + dz * dz)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,5 +237,21 @@ mod tests {
         assert!(b.is_valid());
         assert!(b.contains(Point3::new(1.0 + 0.5 * DEFAULT_TOLERANCE, 0.0, 0.0)));
         assert!(!b.contains(Point3::new(1.1, 0.0, 0.0)));
+    }
+
+    #[test]
+    fn two_sum_and_local_dist_far_from_origin() {
+        let big = 1.0e15_f64;
+        let tiny = 1.0_f64;
+        let s = compensated_sum(&[big, tiny, -big]);
+        assert!((s - tiny).abs() <= DEFAULT_TOLERANCE);
+
+        let origin = Point3::new(1.0e6, 1.0e6, 1.0e6);
+        let p0 = Point3::new(1.0e6, 1.0e6, 1.0e6);
+        let p1 = Point3::new(1.0e6 + 0.0001, 1.0e6, 1.0e6);
+        assert!((local_dist(origin, p0, p1) - 0.0001).abs() <= DEFAULT_TOLERANCE);
+
+        let (sn, cs) = det::sin_cos(0.5);
+        assert!((sn * sn + cs * cs - 1.0).abs() <= 1e-15);
     }
 }

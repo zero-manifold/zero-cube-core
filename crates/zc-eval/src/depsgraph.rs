@@ -1,5 +1,6 @@
 //! Lazy dependency graph (`Depsgraph` v1) with per-node B-Rep and mesh caching.
 
+use crate::pattern_mesh::{build_circular_pattern_mesh, build_linear_pattern_mesh};
 use crate::tessellate_solid;
 use zc_protocol::{CoreError, ErrorCode, MeshData};
 use zc_topo::{Brep, Kernel, SolidId, TopoError};
@@ -49,6 +50,32 @@ pub enum FeatureOp {
         /// Longitude sectors.
         sectors: u32,
     },
+    /// 1D/2D linear pattern over the first upstream dependency (`Ciclo 3 #3`).
+    LinearPattern {
+        /// Primary pattern direction.
+        dir1: [f64; 3],
+        /// Instance count along `dir1`.
+        count1: u32,
+        /// Step spacing along `dir1`.
+        spacing1: f64,
+        /// Optional secondary direction.
+        dir2: Option<[f64; 3]>,
+        /// Instance count along `dir2`.
+        count2: u32,
+        /// Step spacing along `dir2`.
+        spacing2: f64,
+    },
+    /// Circular pattern over the first upstream dependency (`Ciclo 3 #3`).
+    CircularPattern {
+        /// Point on the rotation axis.
+        axis_origin: [f64; 3],
+        /// Rotation axis direction.
+        axis_dir: [f64; 3],
+        /// Total instance count.
+        count: u32,
+        /// Total sweep angle in degrees.
+        total_angle_deg: f64,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -68,7 +95,7 @@ struct FeatureNode {
     eval_count: u64,
 }
 
-/// Parametric feature dependency graph inspired by Blender's `Depsgraph`.
+/// Parametric feature dependency graph with per-node lazy caching.
 ///
 /// Only dirty nodes and their downstream dependents are re-evaluated on change.
 #[derive(Debug, Default)]
@@ -244,6 +271,44 @@ impl Depsgraph {
                     mesh,
                 }
             }
+            FeatureOp::LinearPattern {
+                dir1,
+                count1,
+                spacing1,
+                dir2,
+                count2,
+                spacing2,
+            } => {
+                let src = self.upstream_cached(id, idx)?;
+                let mesh = build_linear_pattern_mesh(
+                    &src.mesh, dir1, count1, spacing1, dir2, count2, spacing2,
+                )?;
+                CachedResult {
+                    brep: src.brep.clone(),
+                    solid_id: src.solid_id,
+                    mesh,
+                }
+            }
+            FeatureOp::CircularPattern {
+                axis_origin,
+                axis_dir,
+                count,
+                total_angle_deg,
+            } => {
+                let src = self.upstream_cached(id, idx)?;
+                let mesh = build_circular_pattern_mesh(
+                    &src.mesh,
+                    axis_origin,
+                    axis_dir,
+                    count,
+                    total_angle_deg,
+                )?;
+                CachedResult {
+                    brep: src.brep.clone(),
+                    solid_id: src.solid_id,
+                    mesh,
+                }
+            }
         };
 
         // Keep `brep` and `solid_id` alive in cache for downstream feature queries.
@@ -253,6 +318,24 @@ impl Depsgraph {
         node.dirty = false;
         node.eval_count += 1;
         Ok(())
+    }
+
+    fn upstream_cached(&self, id: NodeId, idx: usize) -> Result<&CachedResult, CoreError> {
+        let dep_id = self
+            .nodes
+            .get(idx)
+            .and_then(|n| n.deps.first().copied())
+            .ok_or_else(|| CoreError {
+                code: ErrorCode::InvalidRequest,
+                message: format!("pattern node {:?} requires an upstream dependency", id),
+            })?;
+        self.nodes
+            .get(dep_id.0 as usize)
+            .and_then(|n| n.cache.as_ref())
+            .ok_or_else(|| CoreError {
+                code: ErrorCode::KernelError,
+                message: format!("upstream node {:?} has no cached result", dep_id),
+            })
     }
 }
 
@@ -312,5 +395,54 @@ mod tests {
         assert!(graph.evaluate_mesh(&kernel, n1).is_ok());
         assert_eq!(graph.eval_count(n0), Some(1));
         assert_eq!(graph.eval_count(n1), Some(2));
+    }
+
+    #[test]
+    fn pattern_node_reuses_clean_upstream_cache() {
+        let mut graph = Depsgraph::new();
+        let kernel = Kernel::default();
+
+        let base = graph.add_node(
+            FeatureOp::Box {
+                width: 4.0,
+                height: 4.0,
+                depth: 4.0,
+            },
+            vec![],
+        );
+        let pat = graph.add_node(
+            FeatureOp::LinearPattern {
+                dir1: [1.0, 0.0, 0.0],
+                count1: 3,
+                spacing1: 10.0,
+                dir2: None,
+                count2: 1,
+                spacing2: 0.0,
+            },
+            vec![base],
+        );
+
+        let m1 = graph.evaluate_mesh(&kernel, pat);
+        assert!(m1.is_ok());
+        assert_eq!(graph.eval_count(base), Some(1));
+        assert_eq!(graph.eval_count(pat), Some(1));
+
+        assert!(graph
+            .update_op(
+                pat,
+                FeatureOp::LinearPattern {
+                    dir1: [1.0, 0.0, 0.0],
+                    count1: 5,
+                    spacing1: 10.0,
+                    dir2: None,
+                    count2: 1,
+                    spacing2: 0.0,
+                }
+            )
+            .is_ok());
+        let m2 = graph.evaluate_mesh(&kernel, pat);
+        assert!(m2.is_ok());
+        assert_eq!(graph.eval_count(base), Some(1));
+        assert_eq!(graph.eval_count(pat), Some(2));
     }
 }

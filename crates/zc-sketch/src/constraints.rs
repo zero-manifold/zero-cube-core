@@ -88,22 +88,67 @@ pub enum Constraint2D {
         /// Circle entity.
         circle: EntityId,
     },
+    /// Constrains horizontal delta `p2.x - p1.x = value` (1 equation).
+    DistanceX {
+        /// First point.
+        p1: EntityId,
+        /// Second point.
+        p2: EntityId,
+        /// Signed X offset.
+        value: f64,
+    },
+    /// Constrains vertical delta `p2.y - p1.y = value` (1 equation).
+    DistanceY {
+        /// First point.
+        p1: EntityId,
+        /// Second point.
+        p2: EntityId,
+        /// Signed Y offset.
+        value: f64,
+    },
+    /// Constrains a [`Point2D`] to lie on the infinite line through `line` (1 equation).
+    PointOnLine {
+        /// Point entity.
+        point: EntityId,
+        /// Line entity.
+        line: EntityId,
+    },
+    /// Constrains a [`Point2D`] to lie on a [`Circle2D`] (1 equation).
+    PointOnCircle {
+        /// Point entity.
+        point: EntityId,
+        /// Circle entity.
+        circle: EntityId,
+    },
+    /// Constrains `p1` and `p2` to be symmetric about `center` (2 equations: `(p1+p2)/2 = center`).
+    SymmetricPoints {
+        /// First point.
+        p1: EntityId,
+        /// Second point.
+        p2: EntityId,
+        /// Symmetry center point.
+        center: EntityId,
+    },
 }
 
 impl Constraint2D {
     /// Number of scalar equations contributed by this constraint.
     pub fn equation_count(&self) -> usize {
         match self {
-            Self::FixedPoint { .. } | Self::Coincident { .. } => 2,
+            Self::FixedPoint { .. } | Self::Coincident { .. } | Self::SymmetricPoints { .. } => 2,
             Self::Horizontal { .. }
             | Self::Vertical { .. }
             | Self::Parallel { .. }
             | Self::Perpendicular { .. }
             | Self::Distance { .. }
+            | Self::DistanceX { .. }
+            | Self::DistanceY { .. }
             | Self::Angle { .. }
             | Self::Radius { .. }
             | Self::EqualLength { .. }
-            | Self::TangentLineCircle { .. } => 1,
+            | Self::TangentLineCircle { .. }
+            | Self::PointOnLine { .. }
+            | Self::PointOnCircle { .. } => 1,
         }
     }
 
@@ -173,6 +218,60 @@ impl Constraint2D {
                 Ok(vec![cross
                     .times(Expr::constant(cos_a))
                     .minus(dot.times(Expr::constant(sin_a)))])
+            }
+            Self::DistanceX { p1, p2, value } => {
+                if !value.is_finite() {
+                    return Err(SketchError::DomainError("distance_x must be finite"));
+                }
+                let a = sketch.point(p1)?;
+                let b = sketch.point(p2)?;
+                Ok(vec![Expr::param(b.x)
+                    .minus(Expr::param(a.x))
+                    .minus(Expr::constant(value))])
+            }
+            Self::DistanceY { p1, p2, value } => {
+                if !value.is_finite() {
+                    return Err(SketchError::DomainError("distance_y must be finite"));
+                }
+                let a = sketch.point(p1)?;
+                let b = sketch.point(p2)?;
+                Ok(vec![Expr::param(b.y)
+                    .minus(Expr::param(a.y))
+                    .minus(Expr::constant(value))])
+            }
+            Self::PointOnLine { point, line } => {
+                let p = sketch.point(point)?;
+                let (a, b) = line_points(sketch, line)?;
+                let dx = Expr::param(b.x).minus(Expr::param(a.x));
+                let dy = Expr::param(b.y).minus(Expr::param(a.y));
+                let px = Expr::param(p.x).minus(Expr::param(a.x));
+                let py = Expr::param(p.y).minus(Expr::param(a.y));
+                Ok(vec![dx.times(py).minus(dy.times(px))])
+            }
+            Self::PointOnCircle { point, circle } => {
+                let p = sketch.point(point)?;
+                let c = sketch.circle(circle)?;
+                let ctr = sketch.point(c.center)?;
+                let dx = Expr::param(p.x).minus(Expr::param(ctr.x));
+                let dy = Expr::param(p.y).minus(Expr::param(ctr.y));
+                Ok(vec![dx
+                    .square()
+                    .plus(dy.square())
+                    .minus(Expr::param(c.radius).square())])
+            }
+            Self::SymmetricPoints { p1, p2, center } => {
+                let a = sketch.point(p1)?;
+                let b = sketch.point(p2)?;
+                let c = sketch.point(center)?;
+                let two = Expr::constant(2.0);
+                Ok(vec![
+                    Expr::param(a.x)
+                        .plus(Expr::param(b.x))
+                        .minus(two.clone().times(Expr::param(c.x))),
+                    Expr::param(a.y)
+                        .plus(Expr::param(b.y))
+                        .minus(two.times(Expr::param(c.y))),
+                ])
             }
             Self::Radius { circle, value } => {
                 if !value.is_finite() || value <= 0.0 {

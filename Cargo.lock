@@ -114,17 +114,20 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "zc-algos"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "serde",
  "thiserror",
  "zc-eval",
  "zc-math",
+ "zc-mesh",
+ "zc-sketch",
  "zc-topo",
 ]
 
 [[package]]
 name = "zc-eval"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "zc-math",
  "zc-mesh",
@@ -134,11 +137,24 @@ dependencies = [
 
 [[package]]
 name = "zc-math"
-version = "0.1.0"
+version = "0.2.0"
+
+[[package]]
+name = "zc-mcp"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zc-algos",
+ "zc-eval",
+ "zc-mesh",
+ "zc-protocol",
+ "zc-topo",
+]
 
 [[package]]
 name = "zc-mesh"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror",
  "zc-math",
@@ -147,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "zc-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -155,18 +171,20 @@ dependencies = [
 
 [[package]]
 name = "zc-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "zc-algos",
  "zc-eval",
+ "zc-math",
  "zc-protocol",
+ "zc-sketch",
  "zc-topo",
 ]
 
 [[package]]
 name = "zc-sketch"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -175,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "zc-topo"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror",
  "zc-math",

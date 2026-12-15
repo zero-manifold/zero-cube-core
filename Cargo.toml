@@ -9,13 +9,13 @@ members = [
     "crates/zc-algos",
     "crates/zc-mesh",
     "crates/zc-server",
-    "crates/tests-oracle",
+    "crates/zc-mcp",
 ]
 
 [workspace.package]
 edition = "2021"
 license = "GPL-3.0-only"
-version = "0.1.0"
+version = "0.2.0"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -4,7 +4,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use zc_math::DEFAULT_TOLERANCE;
 
-/// Geometric tolerances in model units (aligned with `solidcore` defaults).
+/// Geometric tolerances in model units for B-Rep operations.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tolerances {
     /// Local coincidence neighborhood (`1e-5`).

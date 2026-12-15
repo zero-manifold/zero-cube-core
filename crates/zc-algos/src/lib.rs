@@ -1,20 +1,51 @@
 //! 3D modeling algorithms (`F41-F48`): closed profile detection, `Extrude`, `Revolve`, `Sweep`, `Loft`, `SSI`, and B-Rep Booleans.
 
 pub mod boolean;
+pub mod cad_script;
+pub mod chamfer;
 pub mod extrude;
+pub mod fillet;
+pub mod hlr;
+pub mod mesh_export;
+pub mod pattern;
 pub mod profile;
 pub mod revolve;
+pub mod shell;
+pub mod sketch_ops;
 pub mod ssi;
+mod ssi_newton;
+pub mod ssi_surface;
+pub mod step;
 pub mod sweep_loft;
 
-pub use boolean::{boolean_brep, BooleanOp, BooleanResult, BooleanTnpMap};
+pub use boolean::{boolean_brep, BooleanOp, BooleanResult};
+pub use cad_script::{CadRunReport, CadSession, CadStep};
+pub use chamfer::{chamfer_solid_edges, ChamferParams};
 pub use extrude::{extrude_profile, ExtrudeParams};
+pub use fillet::{fillet_solid_edges, FilletParams};
+pub use hlr::{project_solid_hlr, HlrDrawing, HlrView};
+pub use mesh_export::{
+    check_solid_printability, export_solid_3mf_watertight, export_solid_stl_watertight,
+    repair_watertight_mesh, PrintabilityReport, StlFormat, WatertightReport,
+};
+pub use pattern::{pattern_solid, CircularPatternParams, LinearPatternParams, PatternParams};
 pub use profile::{extract_closed_profiles, Loop2D, Profile2D, Segment2D};
 pub use revolve::{revolve_profile, RevolveAxis, RevolveParams};
+pub use shell::{shell_solid, ShellParams};
+pub use sketch_ops::{
+    chamfer_corner_2d, circular_pattern_segments_2d, ellipse_segments_2d, extend_segment_2d,
+    fillet_corner_2d, linear_pattern_segments_2d, mirror_segments_2d, offset_polygon_2d,
+    trim_segment_2d,
+};
 pub use ssi::{
     intersect_planar_faces, intersect_solids_ssi, trim_polygon_by_plane, Plane, SsiSegment,
     TouchKind,
 };
+pub use ssi_surface::{
+    intersect_plane_circle, intersect_plane_parametric_curve, intersect_plane_surface,
+    intersect_surfaces_marching, BoundedSurface, SsiCurve3D, SsiSurfaceResult,
+};
+pub use step::{export_step, import_step, StepExportItem, StepImportedBody};
 pub use sweep_loft::{loft_profiles, sweep_profile};
 
 use thiserror::Error;

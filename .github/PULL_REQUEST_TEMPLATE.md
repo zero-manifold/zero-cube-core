@@ -18,5 +18,5 @@ Marca la opción que aplique (el título del PR debe seguir *Conventional Commit
 - [ ] `cargo clippy --workspace --all-targets -- -D warnings` pasa sin warnings
 - [ ] `cargo test --workspace` pasa al 100%
 - [ ] Sin código `unsafe`, `unwrap()`, `expect()` ni `panic!()`
-- [ ] Sin menciones a marcas comerciales externas en código, commits ni docs
+- [ ] Código propio, nomenclatura consistente y compatible con `GPL-3.0`
 - [ ] `README.md` actualizado (si hay funciones visibles nuevas)

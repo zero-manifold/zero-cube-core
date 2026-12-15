@@ -1,8 +1,13 @@
 //! Evaluation graph and B-Rep tessellation for `zero-cube-core`.
 
 pub mod depsgraph;
+pub mod fields;
+mod pattern_mesh;
+pub mod surface_eval;
 
 pub use depsgraph::{Depsgraph, FeatureOp, NodeId};
+pub use fields::{generate_field_lattice_mesh, FieldExpr, FieldPatternParams, MAX_FIELD_CELLS};
+pub use surface_eval::{evaluate_surface_uv, SurfaceEval};
 
 use zc_math::{Point3, DEFAULT_TOLERANCE};
 use zc_mesh::MeshBody;
@@ -176,6 +181,30 @@ pub fn tessellate_solid(brep: &Brep, solid_id: SolidId) -> Result<MeshData, Core
                         radius,
                         rings,
                         sectors,
+                        &mut positions,
+                        &mut normals,
+                        &mut indices,
+                    );
+                }
+                FaceSurface::Toroidal { .. } => {
+                    surface_eval::tessellate_torus_face(
+                        brep,
+                        face.surface,
+                        &mut positions,
+                        &mut normals,
+                        &mut indices,
+                    );
+                }
+                FaceSurface::BSplinePatch {
+                    surface_idx,
+                    u_samples,
+                    v_samples,
+                } => {
+                    surface_eval::tessellate_bspline_face(
+                        brep,
+                        surface_idx,
+                        u_samples,
+                        v_samples,
                         &mut positions,
                         &mut normals,
                         &mut indices,

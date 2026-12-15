@@ -1,4 +1,4 @@
-//! Semantic Topological Naming (TNP) tags inspired by `solidcraft::persistent_name`.
+//! Semantic Topological Naming (TNP) tags for parametric B-Rep entities.
 
 use core::fmt;
 
@@ -23,8 +23,6 @@ pub enum TopoRole {
     Blend(u32),
     /// Shell offset entity.
     Inner(u32),
-    /// Split fragment generated from a parent face during a boolean operation (`F50`).
-    Split(u32),
 }
 
 /// Persistent semantic tag attached to B-Rep entities so downstream features survive history edits.
@@ -56,7 +54,6 @@ impl fmt::Display for TopoTag {
             TopoRole::Edge(i) => write!(f, "F{}:e:{i}", self.feature.0),
             TopoRole::Blend(i) => write!(f, "F{}:blend:{i}", self.feature.0),
             TopoRole::Inner(i) => write!(f, "F{}:inner:{i}", self.feature.0),
-            TopoRole::Split(i) => write!(f, "F{}:split:{i}", self.feature.0),
         }
     }
 }

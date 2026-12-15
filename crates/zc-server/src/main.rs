@@ -1,13 +1,13 @@
 //! Sidecar IPC server for `zero-cube-core` communicating over newline-delimited JSON.
 
+mod active_session;
+mod handlers_io;
+mod handlers_modeling;
+mod handlers_sketch_bool;
+
 use std::io::{self, BufRead, Write};
-use zc_algos::{
-    extract_closed_profiles, extrude_profile, revolve_profile, ExtrudeParams, RevolveAxis,
-    RevolveParams, Segment2D,
-};
-use zc_eval::{evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere, tessellate_solid};
+use zc_eval::{evaluate_box, evaluate_cone, evaluate_cylinder, evaluate_sphere};
 use zc_protocol::{Command, CorePayload, ErrorCode, Request, Response, PROTOCOL_VERSION};
-use zc_topo::{Brep, Kernel};
 
 fn main() -> io::Result<()> {
     if std::env::args().any(|arg| arg == "--version") {
@@ -75,7 +75,10 @@ fn dispatch(req: Request) -> Response {
             height,
             depth,
         } => match evaluate_box(width, height, depth) {
-            Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
+            Ok(mesh) => {
+                active_session::set_active_box(width, height, depth);
+                Response::ok(req.id, CorePayload::Mesh(mesh))
+            }
             Err(err) => Response::err(req.id, err.code, err.message),
         },
         Command::CreateCylinder {
@@ -103,100 +106,15 @@ fn dispatch(req: Request) -> Response {
             Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
             Err(err) => Response::err(req.id, err.code, err.message),
         },
-        Command::ExtrudeProfile {
-            points,
-            distance,
-            symmetric,
-        } => {
-            if points.len() < 3 {
-                return Response::err(
-                    req.id,
-                    ErrorCode::InvalidGeometry,
-                    "extrude_profile requires at least 3 points",
-                );
-            }
-            let segs: Vec<Segment2D> = (0..points.len())
-                .map(|i| Segment2D::new(points[i], points[(i + 1) % points.len()]))
-                .collect();
-            let profiles = match extract_closed_profiles(&segs, 1e-6) {
-                Ok(p) => p,
-                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
-            };
-            let mut brep = Brep::new();
-            let kernel = Kernel::default();
-            let solid_id = match extrude_profile(
-                &mut brep,
-                &kernel,
-                1,
-                &profiles[0],
-                ExtrudeParams {
-                    distance,
-                    symmetric,
-                },
-            ) {
-                Ok(id) => id,
-                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
-            };
-            match tessellate_solid(&brep, solid_id) {
-                Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
-                Err(err) => Response::err(req.id, err.code, err.message),
-            }
-        }
-        Command::RevolveProfile {
-            points,
-            axis,
-            angle_radians,
-            segments,
-        } => {
-            if points.len() < 3 {
-                return Response::err(
-                    req.id,
-                    ErrorCode::InvalidGeometry,
-                    "revolve_profile requires at least 3 points",
-                );
-            }
-            let rev_axis = match axis.to_ascii_lowercase().as_str() {
-                "x" => RevolveAxis::X,
-                "y" => RevolveAxis::Y,
-                _ => {
-                    return Response::err(
-                        req.id,
-                        ErrorCode::InvalidRequest,
-                        "revolve axis must be \"x\" or \"y\"",
-                    );
-                }
-            };
-            let segs: Vec<Segment2D> = (0..points.len())
-                .map(|i| Segment2D::new(points[i], points[(i + 1) % points.len()]))
-                .collect();
-            let profiles = match extract_closed_profiles(&segs, 1e-6) {
-                Ok(p) => p,
-                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
-            };
-            let mut brep = Brep::new();
-            let kernel = Kernel::default();
-            let solid_id = match revolve_profile(
-                &mut brep,
-                &kernel,
-                1,
-                &profiles[0],
-                rev_axis,
-                RevolveParams {
-                    angle_radians,
-                    segments,
-                },
-            ) {
-                Ok(id) => id,
-                Err(e) => return Response::err(req.id, ErrorCode::InvalidGeometry, e.to_string()),
-            };
-            match tessellate_solid(&brep, solid_id) {
-                Ok(mesh) => Response::ok(req.id, CorePayload::Mesh(mesh)),
-                Err(err) => Response::err(req.id, err.code, err.message),
-            }
-        }
+        other => match handlers_modeling::try_handle(req.id, other) {
+            Ok(resp) => resp,
+            Err(other) => match handlers_io::try_handle(req.id, other) {
+                Ok(resp) => resp,
+                Err(_) => unreachable!(),
+            },
+        },
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,6 +152,50 @@ mod tests {
                 payload: CorePayload::Mesh(_)
             }
         ));
+
+        let torus_resp = handle_line(
+            r#"{"id":4,"command":{"type":"create_torus","major_radius":10.0,"minor_radius":3.0,"rings":24,"sectors":36}}"#,
+        );
+        assert_eq!(torus_resp.id, 4);
+        assert!(matches!(
+            torus_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let bsp_resp = handle_line(
+            r#"{"id":5,"command":{"type":"create_bspline_patch","degree_u":1,"degree_v":1,"knots_u":[0.0,0.0,1.0,1.0],"knots_v":[0.0,0.0,1.0,1.0],"control_points":[[[0.0,0.0,0.0],[0.0,5.0,0.0]],[[5.0,0.0,0.0],[5.0,5.0,2.0]]],"u_samples":8,"v_samples":8}}"#,
+        );
+        assert_eq!(bsp_resp.id, 5);
+        assert!(matches!(
+            bsp_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let ext_resp = handle_line(
+            r#"{"id":6,"command":{"type":"extrude_profile","points":[[0,0],[30,0],[30,20],[0,20]],"distance":10.0,"symmetric":false}}"#,
+        );
+        assert!(matches!(
+            ext_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+        let ch_resp = handle_line(
+            r#"{"id":7,"command":{"type":"chamfer_active","edge_indices":[0],"distance":2.0,"angle_deg":45.0}}"#,
+        );
+        assert!(
+            matches!(
+                ch_resp.outcome,
+                Outcome::Ok {
+                    payload: CorePayload::Mesh(_)
+                }
+            ),
+            "ch_resp={ch_resp:?}"
+        );
 
         let sphere_resp = handle_line(
             r#"{"id":4,"command":{"type":"create_sphere","radius":5.0,"rings":12,"sectors":24}}"#,
@@ -275,6 +237,177 @@ mod tests {
             Outcome::Err {
                 error: zc_protocol::CoreError {
                     code: ErrorCode::InvalidGeometry,
+                    ..
+                }
+            }
+        ));
+    }
+
+    #[test]
+    fn v02_solve_sketch_and_boolean_boxes_roundtrip() {
+        let sk_resp = handle_line(
+            r#"{"id":10,"command":{"type":"solve_sketch","points":[[0.2,-0.1],[9.5,0.4]],"lines":[[0,1]],"constraints":[{"kind":"fixed_point","point":0,"x":0.0,"y":0.0},{"kind":"horizontal","line":0},{"kind":"distance","p1":0,"p2":1,"value":10.0}],"max_iters":50,"tol":1e-8}}"#,
+        );
+        assert_eq!(sk_resp.id, 10);
+        assert!(matches!(
+            sk_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::SketchSolved {
+                    converged: true,
+                    ..
+                }
+            }
+        ));
+
+        let bool_resp = handle_line(
+            r#"{"id":11,"command":{"type":"boolean_boxes","op":"cut","a":{"origin":[0.0,0.0,0.0],"size":[10.0,10.0,10.0]},"b":{"origin":[5.0,0.0,0.0],"size":[10.0,10.0,10.0]}}}"#,
+        );
+        assert_eq!(bool_resp.id, 11);
+        assert!(matches!(
+            bool_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::BooleanMesh { mesh: Some(_), .. }
+            }
+        ));
+
+        let ch_resp = handle_line(
+            r#"{"id":12,"command":{"type":"chamfer_box","width":20.0,"height":20.0,"depth":20.0,"edge_indices":[0],"distance":2.0,"angle_deg":45.0}}"#,
+        );
+        assert_eq!(ch_resp.id, 12);
+        assert!(
+            matches!(
+                ch_resp.outcome,
+                Outcome::Ok {
+                    payload: CorePayload::Mesh(_)
+                }
+            ),
+            "ch_resp={ch_resp:?}"
+        );
+
+        let fil_resp = handle_line(
+            r#"{"id":13,"command":{"type":"fillet_box","width":20.0,"height":20.0,"depth":20.0,"edge_indices":[0],"radius":2.0,"segments":8}}"#,
+        );
+        assert_eq!(fil_resp.id, 13);
+        assert!(matches!(
+            fil_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let sh_resp = handle_line(
+            r#"{"id":14,"command":{"type":"shell_box","width":20.0,"height":10.0,"depth":10.0,"open_face_indices":[1],"thickness":1.5}}"#,
+        );
+        assert_eq!(sh_resp.id, 14);
+        assert!(matches!(
+            sh_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let pat_resp = handle_line(
+            r#"{"id":15,"command":{"type":"pattern_box","width":4.0,"height":4.0,"depth":4.0,"circular":false,"count1":3,"spacing1":6.0,"count2":2,"spacing2":6.0,"total_angle_deg":360.0}}"#,
+        );
+        assert_eq!(pat_resp.id, 15);
+        assert!(matches!(
+            pat_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let step_exp = handle_line(
+            r#"{"id":16,"command":{"type":"export_step","name":"Part1","width":10.0,"height":10.0,"depth":10.0,"material":"Aluminum 6061","density_kg_m3":2700.0,"placement":[0.0,0.0,0.0]}}"#,
+        );
+        assert_eq!(step_exp.id, 16);
+        assert!(matches!(
+            step_exp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::StepText { .. }
+            }
+        ));
+        if let Outcome::Ok {
+            payload: CorePayload::StepText { step_text },
+        } = step_exp.outcome
+        {
+            let req = serde_json::json!({
+                "id": 17,
+                "command": {
+                    "type": "import_step",
+                    "step_text": step_text
+                }
+            });
+            let step_imp = handle_line(&req.to_string());
+            assert_eq!(step_imp.id, 17);
+            assert!(matches!(
+                step_imp.outcome,
+                Outcome::Ok {
+                    payload: CorePayload::Mesh(_)
+                }
+            ));
+        }
+
+        let stl_exp = handle_line(
+            r#"{"id":18,"command":{"type":"export_mesh","name":"Part1","width":10.0,"height":10.0,"depth":10.0,"format":"stl"}}"#,
+        );
+        assert_eq!(stl_exp.id, 18);
+        assert!(matches!(
+            stl_exp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::ExportedMesh {
+                    watertight: true,
+                    ..
+                }
+            }
+        ));
+
+        let mf_exp = handle_line(
+            r#"{"id":19,"command":{"type":"export_mesh","name":"Part1","width":10.0,"height":10.0,"depth":10.0,"format":"3mf"}}"#,
+        );
+        assert_eq!(mf_exp.id, 19);
+        assert!(matches!(
+            mf_exp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::ExportedMesh {
+                    watertight: true,
+                    ..
+                }
+            }
+        ));
+
+        let fld_resp = handle_line(
+            r#"{"id":20,"command":{"type":"field_pattern_box","width":4.0,"height":4.0,"depth":4.0,"counts":[3,3,1],"spacing":[8.0,8.0,8.0],"field_kind":"radial","min_scale":0.3,"max_scale":1.0,"threshold":0.1}}"#,
+        );
+        assert_eq!(fld_resp.id, 20);
+        assert!(matches!(
+            fld_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Mesh(_)
+            }
+        ));
+
+        let hlr_resp = handle_line(
+            r#"{"id":21,"command":{"type":"project_hlr_box","width":10.0,"height":10.0,"depth":10.0,"view":"iso"}}"#,
+        );
+        assert_eq!(hlr_resp.id, 21);
+        assert!(matches!(
+            hlr_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::HlrProjection { .. }
+            }
+        ));
+
+        let dfm_resp = handle_line(
+            r#"{"id":22,"command":{"type":"check_printability_box","width":10.0,"height":10.0,"depth":10.0,"min_wall_mm":0.8}}"#,
+        );
+        assert_eq!(dfm_resp.id, 22);
+        assert!(matches!(
+            dfm_resp.outcome,
+            Outcome::Ok {
+                payload: CorePayload::Printability {
+                    printable: true,
+                    watertight: true,
                     ..
                 }
             }

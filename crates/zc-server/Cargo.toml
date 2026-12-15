@@ -11,5 +11,7 @@ workspace = true
 serde_json.workspace = true
 zc-eval.workspace = true
 zc-algos = { path = "../zc-algos" }
+zc-sketch = { path = "../zc-sketch" }
 zc-topo.workspace = true
+zc-math.workspace = true
 zc-protocol.workspace = true
