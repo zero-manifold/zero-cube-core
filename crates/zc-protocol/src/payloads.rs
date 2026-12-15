@@ -127,6 +127,44 @@ pub enum CorePayload {
         /// Output 2D segments.
         segments: Vec<[f64; 4]>,
     },
+    /// Exact solid mass, surface area, and centroid properties.
+    MassProps {
+        /// Volume in `mm^3`.
+        volume_mm3: f64,
+        /// Surface area in `mm^2`.
+        surface_area_mm2: f64,
+        /// Mass in grams.
+        mass_g: f64,
+        /// Centroid `[x, y, z]` in mm.
+        centroid_mm: [f64; 3],
+    },
+    /// Sheet-metal unfold report and base flange mesh.
+    SheetUnfold {
+        /// Bend allowance in mm.
+        bend_allowance_mm: f64,
+        /// Bend deduction in mm.
+        bend_deduction_mm: f64,
+        /// Developed flat length in mm.
+        flat_length_mm: f64,
+        /// Base flange mesh.
+        mesh: Box<MeshData>,
+    },
+    /// Mold draft and overhang triangle counts.
+    DraftReport {
+        /// Triangles with positive draft.
+        positive_tris: usize,
+        /// Vertical or marginal triangles.
+        marginal_tris: usize,
+        /// Undercut or overhang triangles.
+        undercut_tris: usize,
+    },
+    /// Generic text payload (`"dxf"`, `"svg"`, `"gcode"`).
+    TextOutput {
+        /// Format identifier.
+        format: String,
+        /// Generated ASCII/UTF-8 text.
+        content: String,
+    },
 }
 
 /// GPU-ready triangle mesh and B-Rep silhouette/crease edge segments.

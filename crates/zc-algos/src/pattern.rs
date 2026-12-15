@@ -266,6 +266,7 @@ fn clone_solid_transformed(
             let dst_fid = FaceId::from_index(brep.faces.len() as u32);
             brep.faces.push(Face {
                 outer_loop: dst_lid,
+                inner_loops: Vec::new(),
                 surface: FaceSurface::Planar,
                 tag,
             });

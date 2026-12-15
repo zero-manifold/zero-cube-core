@@ -58,6 +58,7 @@ impl Brep {
         let face_id = FaceId::from_index(self.faces.len() as u32);
         self.faces.push(Face {
             outer_loop: loop_id,
+            inner_loops: Vec::new(),
             surface: FaceSurface::Toroidal {
                 major_radius,
                 minor_radius,
@@ -158,6 +159,7 @@ impl Brep {
         let face_id = FaceId::from_index(self.faces.len() as u32);
         self.faces.push(Face {
             outer_loop: loop_id,
+            inner_loops: Vec::new(),
             surface: FaceSurface::BSplinePatch {
                 surface_idx,
                 u_samples,

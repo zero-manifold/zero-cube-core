@@ -3,10 +3,12 @@
 pub mod ids;
 pub mod kernel;
 pub mod tnp;
+pub mod tnp_chain;
 
 pub use ids::{ArenaId, EdgeId, FaceId, LoopId, ShellId, SolidId, VertexId};
 pub use kernel::{CancelToken, Kernel, Tolerances};
 pub use tnp::{FeatureId, TopoRole, TopoTag};
+pub use tnp_chain::TnpHistoryLedger;
 
 use thiserror::Error;
 use zc_math::{BBox3, BSplineSurface, Point3};
@@ -125,11 +127,13 @@ pub enum FaceSurface {
     },
 }
 
-/// Topological face bounded by an outer [`Loop`].
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Topological face bounded by an outer [`Loop`] and optional inner hole loops.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Face {
     /// Outer boundary loop.
     pub outer_loop: LoopId,
+    /// Inner hole loops (watertight triangulation boundaries).
+    pub inner_loops: Vec<LoopId>,
     /// Analytical surface definition.
     pub surface: FaceSurface,
     /// Semantic TNP tag.

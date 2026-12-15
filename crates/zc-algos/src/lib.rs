@@ -2,14 +2,26 @@
 
 pub mod boolean;
 pub mod cad_script;
+pub mod cam_toolpath;
 pub mod chamfer;
+pub mod draft_analysis;
+pub mod draft_rib;
+pub mod dxf_svg;
+pub mod edge_chain;
 pub mod extrude;
 pub mod fillet;
+pub mod frames;
+pub mod helix_thread;
 pub mod hlr;
+pub mod holes;
+pub mod interference;
+pub mod mass_props;
 pub mod mesh_export;
+pub mod mesh_fit;
 pub mod pattern;
 pub mod profile;
 pub mod revolve;
+pub mod sheet_metal;
 pub mod shell;
 pub mod sketch_ops;
 pub mod ssi;
@@ -20,17 +32,29 @@ pub mod sweep_loft;
 
 pub use boolean::{boolean_brep, BooleanOp, BooleanResult};
 pub use cad_script::{CadRunReport, CadSession, CadStep};
+pub use cam_toolpath::generate_contour_gcode;
 pub use chamfer::{chamfer_solid_edges, ChamferParams};
+pub use draft_analysis::{analyze_draft_and_overhang, DraftAnalysisReport};
+pub use draft_rib::{apply_draft_to_profile, build_rib_solid, RibParams};
+pub use dxf_svg::{export_hlr_to_dxf, export_segments_to_svg};
+pub use edge_chain::expand_tangent_edge_chain;
 pub use extrude::{extrude_profile, ExtrudeParams};
 pub use fillet::{fillet_solid_edges, FilletParams};
+pub use frames::{build_frame_member, FrameSection};
+pub use helix_thread::{generate_helix_points, spur_gear_profile_2d};
 pub use hlr::{project_solid_hlr, HlrDrawing, HlrView};
+pub use holes::{drill_hole_in_solid, HoleKind, HoleSpec};
+pub use interference::{check_mesh_interference, InterferenceReport};
+pub use mass_props::{compute_mesh_mass_props, SolidMassProps};
 pub use mesh_export::{
     check_solid_printability, export_solid_3mf_watertight, export_solid_stl_watertight,
     repair_watertight_mesh, PrintabilityReport, StlFormat, WatertightReport,
 };
+pub use mesh_fit::{fit_plane_least_squares, FittedPlane};
 pub use pattern::{pattern_solid, CircularPatternParams, LinearPatternParams, PatternParams};
 pub use profile::{extract_closed_profiles, Loop2D, Profile2D, Segment2D};
 pub use revolve::{revolve_profile, RevolveAxis, RevolveParams};
+pub use sheet_metal::{compute_sheet_unfold, create_base_flange, SheetBendParams, UnfoldReport};
 pub use shell::{shell_solid, ShellParams};
 pub use sketch_ops::{
     chamfer_corner_2d, circular_pattern_segments_2d, ellipse_segments_2d, extend_segment_2d,

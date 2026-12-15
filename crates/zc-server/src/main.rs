@@ -1,6 +1,7 @@
 //! Sidecar IPC server for `zero-cube-core` communicating over newline-delimited JSON.
 
 mod active_session;
+mod handlers_batch;
 mod handlers_box_ops;
 mod handlers_io;
 mod handlers_modeling;
@@ -111,7 +112,12 @@ fn dispatch(req: Request) -> Response {
             Ok(resp) => resp,
             Err(other) => match handlers_io::try_handle(req.id, other) {
                 Ok(resp) => resp,
-                Err(_) => unreachable!(),
+                Err(other) => match handlers_batch::try_handle(req.id, other) {
+                    Ok(resp) => resp,
+                    Err(_) => {
+                        Response::err(req.id, ErrorCode::InvalidRequest, "unsupported command")
+                    }
+                },
             },
         },
     }

@@ -1,11 +1,15 @@
 //! Symbolic 2D sketch expressions, exact automatic differentiation, 2D entities, and DOF (`F31-F33`).
 
 pub mod constraints;
+pub mod curves_2d;
+pub mod diagnostics;
 pub mod entities;
 pub mod expr;
 pub mod solver;
 
 pub use constraints::Constraint2D;
+pub use curves_2d::{regular_polygon_segments, slot_segments};
+pub use diagnostics::{compute_sketch_diagnostics, SketchConstraintStatus, SketchDiagnostics};
 pub use entities::{Arc2D, Circle2D, Entity2D, EntityId, Line2D, Point2D, Sketch2D};
 pub use expr::{Expr, ParamId, ParamStore};
 pub use solver::{solve_sketch, SolveStatus};

@@ -3,6 +3,7 @@
 pub mod depsgraph;
 pub mod fields;
 mod pattern_mesh;
+pub mod planar_triangulate;
 pub mod surface_eval;
 
 pub use depsgraph::{Depsgraph, FeatureOp, NodeId};
@@ -128,14 +129,45 @@ pub fn tessellate_solid(brep: &Brep, solid_id: SolidId) -> Result<MeshData, Core
                         .map(|vid| get_point(brep, vid.index() as usize))
                         .collect::<Result<Vec<_>, _>>()?;
 
-                    let normal = compute_face_normal(pts[0], pts[1], pts[2]);
-                    let base = positions.len() as u32;
-                    for pt in &pts {
-                        positions.push([pt.x as f32, pt.y as f32, pt.z as f32]);
-                        normals.push(normal);
+                    let mut holes = Vec::with_capacity(face.inner_loops.len());
+                    for hole_id in &face.inner_loops {
+                        let hole_loop =
+                            brep.loops
+                                .get(hole_id.as_usize())
+                                .ok_or_else(|| CoreError {
+                                    code: ErrorCode::KernelError,
+                                    message: format!("inner loop {:?} not found in arena", hole_id),
+                                })?;
+                        if hole_loop.vertices.len() >= 3 {
+                            let hpts: Vec<Point3> = hole_loop
+                                .vertices
+                                .iter()
+                                .map(|vid| get_point(brep, vid.index() as usize))
+                                .collect::<Result<Vec<_>, _>>()?;
+                            holes.push(hpts);
+                        }
                     }
-                    for i in 1..(pts.len() as u32 - 1) {
-                        indices.extend_from_slice(&[base, base + i, base + i + 1]);
+
+                    let normal = compute_face_normal(pts[0], pts[1], pts[2]);
+                    if holes.is_empty() && pts.len() <= 4 {
+                        let base = positions.len() as u32;
+                        for pt in &pts {
+                            positions.push([pt.x as f32, pt.y as f32, pt.z as f32]);
+                            normals.push(normal);
+                        }
+                        for i in 1..(pts.len() as u32 - 1) {
+                            indices.extend_from_slice(&[base, base + i, base + i + 1]);
+                        }
+                    } else {
+                        let tris = planar_triangulate::triangulate_planar_face(&pts, &holes);
+                        for [p0, p1, p2] in tris {
+                            let base = positions.len() as u32;
+                            for pt in [p0, p1, p2] {
+                                positions.push([pt.x as f32, pt.y as f32, pt.z as f32]);
+                                normals.push(normal);
+                            }
+                            indices.extend_from_slice(&[base, base + 1, base + 2]);
+                        }
                     }
                 }
                 FaceSurface::Cylindrical {
@@ -438,57 +470,5 @@ fn topo_to_core_err(err: TopoError) -> CoreError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tessellated_box_counts_match() {
-        let res = evaluate_box(10.0, 10.0, 10.0);
-        assert!(res.is_ok(), "unexpected error: {res:?}");
-        if let Ok(mesh) = res {
-            assert_eq!(mesh.positions.len(), 24);
-            assert_eq!(mesh.normals.len(), 24);
-            assert_eq!(mesh.indices.len(), 36);
-            assert_eq!(mesh.edge_lines.len(), 24);
-        }
-    }
-
-    #[test]
-    fn tessellated_primitives_are_valid_and_finite() {
-        for res in [
-            evaluate_cylinder(5.0, 12.0, 24),
-            evaluate_cone(6.0, 0.0, 10.0, 24),
-            evaluate_cone(6.0, 3.0, 10.0, 24),
-            evaluate_sphere(8.0, 12, 24),
-        ] {
-            assert!(res.is_ok(), "primitive tessellation failed: {res:?}");
-            if let Ok(mesh) = res {
-                assert!(!mesh.positions.is_empty());
-                assert_eq!(mesh.positions.len(), mesh.normals.len());
-                assert_eq!(mesh.indices.len() % 3, 0);
-                assert!(mesh.positions.iter().flatten().all(|v| v.is_finite()));
-                assert!(mesh.normals.iter().flatten().all(|v| v.is_finite()));
-                let max_idx = mesh.positions.len() as u32;
-                assert!(mesh.indices.iter().all(|&i| i < max_idx));
-            }
-        }
-    }
-
-    #[test]
-    fn tessellation_is_deterministic_and_normals_are_unit() {
-        let a = evaluate_cylinder(7.5, 14.0, 32);
-        let b = evaluate_cylinder(7.5, 14.0, 32);
-        assert_eq!(a, b);
-
-        let sphere = evaluate_sphere(10.0, 16, 32);
-        assert!(sphere.is_ok());
-        if let Ok(mesh) = sphere {
-            for (p, n) in mesh.positions.iter().zip(mesh.normals.iter()) {
-                let p_len = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
-                let n_len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-                assert!((p_len - 10.0).abs() < 1e-4);
-                assert!((n_len - 1.0).abs() < 1e-5);
-            }
-        }
-    }
-}
+#[path = "eval_tests.rs"]
+mod tests;

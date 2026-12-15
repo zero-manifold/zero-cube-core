@@ -387,4 +387,75 @@ pub enum Command {
         /// Pattern instance count.
         count: usize,
     },
+    /// Computes exact volume, surface area, mass, and centroid for the active solid.
+    MeasureSolid {
+        /// Material density in `g/cm^3`.
+        density_g_cm3: f64,
+    },
+    /// Drills a simple or counterbored hole into the active solid.
+    DrillHole {
+        /// Through-hole diameter in mm.
+        diameter: f64,
+        /// Hole depth in mm.
+        depth: f64,
+        /// Hole XY center in mm.
+        center_xy: [f64; 2],
+        /// Optional counterbore diameter.
+        head_dia: Option<f64>,
+        /// Optional counterbore depth.
+        head_depth: Option<f64>,
+    },
+    /// Computes sheet-metal bend allowance, deduction, flat length, and base flange mesh.
+    SheetUnfold {
+        /// First flange leg length in mm.
+        leg_a: f64,
+        /// Second flange leg length in mm.
+        leg_b: f64,
+        /// Sheet thickness in mm.
+        thickness: f64,
+        /// Inner bend radius in mm.
+        inner_radius: f64,
+        /// Bend angle in degrees.
+        bend_angle_deg: f64,
+        /// Neutral-axis K-factor (`0..1`).
+        k_factor: f64,
+    },
+    /// Builds a structural weldment profile (`"square_tube"`, `"channel_c"`, `"i_beam"`).
+    BuildFrame {
+        /// Section preset name.
+        section_kind: String,
+        /// Nominal section size in mm.
+        size: f64,
+        /// Wall or flange thickness in mm.
+        wall: f64,
+        /// Extruded member length in mm.
+        length_mm: f64,
+    },
+    /// Analyzes mold draft and overhang triangles on the active solid along `+Z`.
+    AnalyzeDraft {
+        /// Minimum required draft angle in degrees.
+        min_draft_deg: f64,
+    },
+    /// Generates 2.5D CNC contour G-Code for a closed 2D polygon.
+    GenerateGcode {
+        /// Closed 2D contour points.
+        profile_points: Vec<[f64; 2]>,
+        /// Total cut depth in mm.
+        total_depth: f64,
+        /// Axial step-down per pass in mm.
+        step_down: f64,
+        /// Feedrate in mm/min.
+        feed_mm_min: f64,
+    },
+    /// Exports orthographic HLR projection as ASCII DXF R12.
+    ExportDxf {
+        /// Box width along X.
+        width: f64,
+        /// Box height along Y.
+        height: f64,
+        /// Box depth along Z.
+        depth: f64,
+        /// View preset (`"front"`, `"top"`, `"right"`, `"iso"`).
+        view: String,
+    },
 }
