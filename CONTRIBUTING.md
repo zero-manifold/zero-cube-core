@@ -6,7 +6,7 @@
 
 ## 1. Flujo de ramas y Pull Requests
 
-- **Rama activa del ciclo:** abre tus ramas y apunta tus Pull Requests a **`release/0.1.x`** (o la rama `release/0.X.x` activa), **no** directamente a `main`.
+- **Rama activa del ciclo:** abre tus ramas y apunta tus Pull Requests a la rama `release/0.X.x` activa (actualmente **`release/0.1.x`**, en transición a **`release/0.2.x`**), **no** directamente a `main`.
 - **Formato del título del PR (*Conventional Commits*):**
   - `feat(scope): ...` — nueva funcionalidad o primitiva (*minor* en `0.X.x`).
   - `fix(scope): ...` — corrección de bug (*patch*).
