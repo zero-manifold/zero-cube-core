@@ -74,7 +74,50 @@ pub(crate) fn try_handle(req_id: u64, cmd: Command) -> Result<Response, Command>
             depth,
             view,
         } => Ok(handle_export_dxf(req_id, width, height, depth, &view)),
+        Command::SliceBrep {
+            layer_height_mm,
+            nozzle_dia_mm,
+            wall_count,
+        } => Ok(handle_slice_brep(
+            req_id,
+            layer_height_mm,
+            nozzle_dia_mm,
+            wall_count,
+        )),
         other => Err(other),
+    }
+}
+
+fn handle_slice_brep(
+    req_id: u64,
+    layer_height_mm: f64,
+    nozzle_dia_mm: f64,
+    wall_count: u8,
+) -> Response {
+    let mesh = match active_or_default_mesh() {
+        Ok(m) => m,
+        Err(mut r) => {
+            r.id = req_id;
+            return r;
+        }
+    };
+    let profile = zc_am::PrintProfile {
+        layer_height_mm,
+        nozzle_dia_mm,
+        wall_count,
+        first_layer_mm: layer_height_mm,
+    };
+    match zc_am::slice_mesh_z(&mesh, profile) {
+        Ok(res) => Response::ok(
+            req_id,
+            CorePayload::AmSliceSummary {
+                total_layers: res.total_layers,
+                total_arcs: res.total_arcs,
+                z_min: res.z_min,
+                z_max: res.z_max,
+            },
+        ),
+        Err(e) => Response::err(req_id, ErrorCode::InvalidGeometry, e.to_string()),
     }
 }
 

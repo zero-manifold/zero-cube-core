@@ -126,6 +126,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "zc-am"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "thiserror",
+ "zc-algos",
+ "zc-eval",
+ "zc-math",
+ "zc-protocol",
+ "zc-topo",
+]
+
+[[package]]
 name = "zc-eval"
 version = "0.2.0"
 dependencies = [
@@ -175,6 +188,7 @@ version = "0.2.0"
 dependencies = [
  "serde_json",
  "zc-algos",
+ "zc-am",
  "zc-eval",
  "zc-math",
  "zc-protocol",

@@ -458,4 +458,13 @@ pub enum Command {
         /// View preset (`"front"`, `"top"`, `"right"`, `"iso"`).
         view: String,
     },
+    /// Slices the active solid along Z planes into additive perimeters and G2/G3 arcs.
+    SliceBrep {
+        /// Layer height in mm.
+        layer_height_mm: f64,
+        /// Nozzle diameter in mm.
+        nozzle_dia_mm: f64,
+        /// Number of perimeter wall loops.
+        wall_count: u8,
+    },
 }

@@ -165,6 +165,17 @@ pub enum CorePayload {
         /// Generated ASCII/UTF-8 text.
         content: String,
     },
+    /// Direct B-Rep Z-plane slicing summary for additive manufacturing.
+    AmSliceSummary {
+        /// Number of sliced layers.
+        total_layers: usize,
+        /// Detected G2/G3 circular arc segments across all layers.
+        total_arcs: usize,
+        /// Minimum Z bound in mm.
+        z_min: f64,
+        /// Maximum Z bound in mm.
+        z_max: f64,
+    },
 }
 
 /// GPU-ready triangle mesh and B-Rep silhouette/crease edge segments.
