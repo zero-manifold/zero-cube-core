@@ -42,7 +42,7 @@ jobs:
 
       - name: Upload Linux artifact
         if: steps.check_cargo.outputs.exists == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: core-linux-x86_64
           path: |
@@ -84,7 +84,7 @@ jobs:
 
       - name: Upload Windows artifact
         if: steps.check_cargo.outputs.exists == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: core-windows-x86_64
           path: |
