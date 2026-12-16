@@ -8,6 +8,7 @@ members = [
     "crates/zc-sketch",
     "crates/zc-algos",
     "crates/zc-mesh",
+    "crates/zc-am",
     "crates/zc-server",
     "crates/zc-mcp",
 ]
@@ -26,6 +27,7 @@ zc-math = { path = "crates/zc-math" }
 zc-topo = { path = "crates/zc-topo" }
 zc-eval = { path = "crates/zc-eval" }
 zc-mesh = { path = "crates/zc-mesh" }
+zc-am = { path = "crates/zc-am" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,0 +1,17 @@
+[package]
+name = "zc-am"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+zc-algos = { path = "../zc-algos" }
+zc-eval.workspace = true
+zc-math.workspace = true
+zc-protocol.workspace = true
+zc-topo.workspace = true
+
+[lints]
+workspace = true
